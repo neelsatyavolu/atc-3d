@@ -1,5 +1,5 @@
 // Who made what this game is built from. The full texts are in licences/ in the source.
-export const CREDITS = `Hold Short is an original game. Its code is free software under the MIT License; the aircraft models, map data, fonts and sounds keep their own licences, listed below.
+export const CREDITS = `ATC3D is an original game. Its code is free software under the MIT License; the aircraft models, map data, fonts and sounds keep their own licences, listed below.
 
 It is not affiliated with, or endorsed by, any airline, airport or the FAA. Airline names and liveries belong to their owners. Do not use it for navigation.
 

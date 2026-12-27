@@ -4,6 +4,6 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "atc.n3el.dev", "custom_domain": true }],
+  "routes": [{ "pattern": "atc3d.app", "custom_domain": true }],
   "assets": { "directory": "./dist", "not_found_handling": "none" }
 }

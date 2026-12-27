@@ -1,0 +1,9 @@
+{
+  // Published once, by itself: npx wrangler deploy -c redirect/wrangler.jsonc
+  "name": "atc-redirect",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "atc.n3el.dev", "custom_domain": true }]
+}

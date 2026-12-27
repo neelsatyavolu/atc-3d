@@ -1,4 +1,4 @@
-# Hold Short
+# ATC3D
 
 A tower-control game that runs in the browser. Take San Diego's only runway, with a plane every ninety seconds or so, San Francisco's four, which cross, or the north side of Atlanta, the busiest airport in the world. Aircraft performance is real.
 
@@ -36,7 +36,7 @@ Not affiliated with, or endorsed by, any airline, airport or the FAA. Not for na
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # static site in dist/
-npm run deploy   # build and publish to atc.n3el.dev (Cloudflare)
+npm run deploy   # build and publish to atc3d.app (Cloudflare)
 npm test
 npm run soak     # simulated shifts with a plain controller, looking for lock-ups
 ```

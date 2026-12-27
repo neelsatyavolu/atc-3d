@@ -29,7 +29,7 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
   const fresh = !saved && !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min or more` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : '', s.id !== 'open-shift' && best(s.id) ? lamps(best(s.id), s.target) : null));
   const order = (s: Scenario) => (s.id === 'first-light' ? 0 : s.id === 'open-shift' ? 1 : 2); // the endless one straight after the lesson
   box().replaceChildren(h('div.title', {},
-    h('div', {}, h('h1', {}, 'Hold', h('br'), 'Short'),
+    h('div', {}, h('h1', {}, 'ATC3D'),
       h('p.lead', {}, `${AIRPORT.line} ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane, tell it what to do, and keep the ${LINES.length > 1 ? 'runways' : 'runway'} clear.`),
       ...(slow ? [h('p.fine.slow', {}, 'Your browser is drawing without your graphics card, so you get the airport as a flat map. For 3D, turn on graphics (hardware) acceleration in the browser’s settings and restart it.')] : []),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
