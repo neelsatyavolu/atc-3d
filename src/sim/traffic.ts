@@ -49,6 +49,8 @@ const SOON = 4;
 const SPACED = CODE === 'katl' ? 4 : 4.5;
 /** And seconds between them on one of several runways: closer in Atlanta, where nobody leaves from it. */
 const ALONE = CODE === 'katl' ? 108 : 128;
+/** And between two pairs when takeoffs have to use the same runways. */
+const SHARED = 210;
 /** With more departures than this waiting for a runway, approach control leaves wider gaps for them. */
 const FEW = 3;
 /** Seconds between joining the approach and landing. */
@@ -203,10 +205,10 @@ export class Traffic {
       const ways = (q: { id: string; city?: string }, end: RunwayEnd) => waysOf(q.id, q.city, end, !pairs).filter((w) => { const a = comeInAt(end, w, left); return !world.planes.some((o) => o.alt > 100 && Math.hypot(o.x - a.x, o.z - a.z) < (o.arrival && pairs && o.rwy !== end ? BESIDE : ROOM)); });
       const p = ends.length ? this.make(true, this.second ? 420 : undefined, ends, (q, only) => ends.some((e) => (!only || e === only) && ways(q, e).length > 0)) : null, end = p ? ends.find((e) => reaches(p.stand, e) && ways(p, e).length > 0) : undefined;
       if (p && end) world.addArrival(p, random.pick(ways(p, end)), left, end);
-      const [a, b] = scenario.arrivals;
+      const [a, b] = scenario.arrivals, shared = pairs && world.shut.length > 0;
       // on parallel runways they come in side by side, with a gap behind each pair for the departures that cross
       const other = pairs && !this.second && p ? arrive.find((e) => e !== end)! : null; if (p || this.second) this.second = other;
-      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, (pairs ? 150 : alone ? ALONE : 105) * (1 + 0.2 * world.wet)) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) * (LINES.length > 1 ? 1 : this.room) : this.gap(true, 8) ?? 8);
+      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, (pairs ? (shared ? SHARED : 150) : alone ? ALONE : 105) * (1 + 0.2 * world.wet)) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) * (LINES.length > 1 ? 1 : this.room) : this.gap(true, 8) ?? 8);
     }
   }
 

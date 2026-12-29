@@ -11,11 +11,11 @@ import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import type { Box } from './layout.ts';
 import { MiniMap } from './minimap.ts';
-import { KT } from '../sim/aircraft.ts';
 import { CODE } from '../sim/airport.ts';
 import { HELP } from '../sim/assistant.ts';
 import { LINES } from '../sim/network.ts';
-import { kindOf, outlook } from '../sim/weather.ts';
+import { kindOf, outlook, windText } from '../sim/weather.ts';
+import { usualEnd } from '../sim/wind.ts';
 import type { Fit } from '../sim/forecast.ts';
 import { rankOf } from './rank.ts';
 import { Ribbon } from './ribbon.ts';
@@ -30,7 +30,7 @@ export class Hud {
   private readonly labels = document.getElementById('labels')!;
   private readonly clock = h('span.clock.code');
   private readonly weather = h('span.weather');
-  private readonly runway = h('span.rwy.code');
+  private readonly landing = h('span', {}); private readonly closed = h('span.shut', {}); private readonly runway = h('span.rwy.code', {}, this.landing, this.closed);
   private readonly score = h('span.score.code'); private readonly calls = h('span.calls.code'); private readonly run = h('span.run', { title: 'Landings and takeoffs in a row without a slip. Every five earn a bonus' });
   private readonly speed = h('button', { type: 'button', title: 'Speed (, and .)' });
   private readonly pauseButton = h('button', { type: 'button', title: 'Pause (Space)' }, 'Pause');
@@ -124,7 +124,7 @@ export class Hud {
   /** What the sky is doing, and what it will do next. */
   private drawSky(): void {
     const w = this.game.world, m = Math.floor(w.clock / 30); if (m === this.lastSky) return; this.lastSky = m;
-    const kind = kindOf(w.sky), name = kind[0]!.toUpperCase() + kind.slice(1), next = outlook(w), wind = `wind ${w.end.slice(0, 2)}0° ${Math.max(0, Math.round(w.headwind / KT))} kt`;
+    const kind = kindOf(w.sky), name = kind[0]!.toUpperCase() + kind.slice(1), next = outlook(w), wind = windText(w);
     text(this.sky, name); text(this.wind, `, ${wind}`); text(this.soon, next ?? ''); this.weather.title = `${name}, ${wind}${next ? `. ${next}` : ''}`;
   }
 
@@ -135,7 +135,7 @@ export class Hud {
     const hot = new Set(w.alerts.flatMap((a) => a.planes)), s = Math.floor(w.clock) % 86400;
     text(this.clock, `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`);
     const lives = w.scenario.lives, n = w.stats.conflicts; this.calls.hidden = !lives; if (lives) { text(this.calls, innerWidth <= 560 ? `${n}/${lives}` : `${n}/${lives} close calls`); this.calls.title = `The shift ends at ${lives} close calls`; cls(this.calls, 'last', n >= lives - 1); }
-    text(this.score, String(Math.round(w.score))); text(this.runway, `Rwy ${[...w.flow.arrive].sort().join(' ')}`); if (LINES.length > 1) this.runway.title = `Landing on ${w.flow.arrive.join(' and ')}, taking off from ${w.flow.depart.join(', ')}`; text(this.speed, `${g.speed}×`);
+    text(this.score, String(Math.round(w.score))); text(this.landing, `Rwy ${[...w.flow.arrive].sort().join(' ')}`); const shut = w.shut.map(usualEnd); text(this.closed, shut.length ? ` · ${shut.join(' ')} closed` : ''); if (LINES.length > 1) this.runway.title = `Landing on ${w.flow.arrive.join(' and ')}, taking off from ${w.flow.depart.join(', ')}${shut.length ? `. Too much wind for ${shut.join(' and ')}` : ''}`; text(this.speed, `${g.speed}×`);
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
     if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); this.drawSky(); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.fitTop(); this.measure(); }
     this.rising.draw(now);
@@ -150,7 +150,7 @@ export class Hud {
   /** The top bar leaves out what matters least until the score is on the screen; on a small one it has rows, or a list to push along, instead. */
   private topFor = '';
   private fitTop(): void {
-    const key = [innerWidth, innerHeight, ...[this.score, this.run, this.calls, this.weather, this.helper, this.pauseButton].map((e) => (e.hidden ? 0 : e.textContent!.length))].join(' '); if (key === this.topFor) return; this.topFor = key;
+    const key = [innerWidth, innerHeight, ...[this.score, this.run, this.calls, this.runway, this.weather, this.helper, this.pauseButton].map((e) => (e.hidden ? 0 : e.textContent!.length))].join(' '); if (key === this.topFor) return; this.topFor = key;
     const own = innerWidth <= 860 || innerHeight <= 500;
     for (let n = 0; n <= 6; n++) { for (let k = 1; k <= 6; k++) cls(this.top, `s${k}`, !own && k <= n); if (own || this.score.getBoundingClientRect().right <= innerWidth - 8) return; }
   }

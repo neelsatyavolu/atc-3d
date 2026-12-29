@@ -24,6 +24,7 @@ import { type Choice, type Route, choices, waysHome, findRoute, holdNode, routeB
 import { Requests } from './requests.ts';
 import type { Scenario } from './scenario.ts';
 import { flowAt, grip, type Sky, skyAt, stepWeather } from './weather.ts';
+import { against, bearing, shut, usualEnd } from './wind.ts'; import { crossIdle } from './divert.ts';
 import { Traffic, tooLate } from './traffic.ts';
 
 export const STEP = 1 / 20;
@@ -73,7 +74,13 @@ export class World {
   /** The weather of this moment, and how wet the runways are, from 0 to 1. */
   sky: Sky; wet: number; readonly skySeed: number;
   /** The end of a runway now in use, for saying its name. */
-  inUse(l: Line): RunwayEnd { return [...this.flow.arrive, ...this.flow.depart].find((e) => lineOf(e) === l) ?? l.high; }
+  inUse(l: Line): RunwayEnd { return [...this.flow.arrive, ...this.flow.depart].find((e) => lineOf(e) === l) ?? usualEnd(l); }
+  /** Runways closed because of the wind. */
+  get shut(): readonly Line[] { return shut(this.flowName); }
+  /** Where planes leave from: the ends in use, and one that has closed while some still wait at it. */
+  get leaving(): RunwayEnd[] { return [...new Set([...this.flow.depart, ...this.planes.filter((p) => !p.arrival && ['holding', 'entering', 'lined', 'roll'].includes(p.phase)).map((p) => p.rwy)])]; }
+  /** Metres a second against a plane on this runway. In a shift that keeps its weather the wind is always down the runway. */
+  headwindOn(end: RunwayEnd): number { return this.scenario.changes ? Math.round(against(this.sky, end)) * KT : this.headwind; }
   readonly departures = new Map<Line, { plane: Plane; at: number }>();
   /** The first of the runways planes land on. */
   get end(): RunwayEnd { return this.flow.arrive[0]!; }
@@ -84,9 +91,9 @@ export class World {
   constructor(scenario: Scenario, seed = scenario.seed) {
     this.scenario = scenario;
     this.random = new Random(seed);
-    const { cloud, fog, rain = 0, wind, gust, changes } = scenario; this.skySeed = seed; this.sky = changes ? skyAt(seed, scenario.start) : { cloud, fog, rain, wind, gust }; this.wet = Math.min(1, this.sky.rain * 2.2);
+    const { cloud, fog, rain = 0, wind, gust, changes } = scenario; this.skySeed = seed; this.sky = changes ? skyAt(seed, scenario.start) : { cloud, fog, rain, from: bearing(FLOWS[scenario.runway]!.arrive[0]!), wind, gust }; this.wet = Math.min(1, this.sky.rain * 2.2);
     this.flowName = changes ? flowAt(seed, scenario.start) : scenario.runway; this.flow = FLOWS[this.flowName]!;
-    this.headwind = (changes ? Math.round(this.sky.wind) : wind) * KT;
+    this.headwind = wind * KT; this.headwind = this.headwindOn(this.end);
     this.traffic = new Traffic(this); this.requests = new Requests(seed);
   }
 
@@ -348,13 +355,13 @@ export class World {
   }
   longEnough(p: Plane, connector: string): boolean {
     // the run plus the first climb, with a safety margin
-    return this.runwayLeft(connector) > (takeoffRun(p.type, p.mass, this.headwind, 1) + 350) * 1.15;
+    return this.runwayLeft(connector) > (takeoffRun(p.type, p.mass, this.headwindOn(this.endAt(connector)), 1) + 350) * 1.15;
   }
 
   /** The shortest runway on offer that this type leaves from with room to spare, on the reduced power crews prefer. */
   suggested(p: Plane, offered: readonly Choice[]): string | null {
-    const need = takeoffRun(p.type, p.mass, this.headwind) * 1.15 + 350, left = (c: Choice) => this.runwayLeft(c.target.slice(2));
-    return offered.filter((c) => left(c) > need).sort((a, b) => left(a) - left(b))[0]?.target ?? null;
+    const need = (c: Choice) => takeoffRun(p.type, p.mass, this.headwindOn(this.endAt(c.target.slice(2)))) * 1.15 + 350, left = (c: Choice) => this.runwayLeft(c.target.slice(2));
+    return offered.filter((c) => left(c) > need(c)).sort((a, b) => left(a) - left(b))[0]?.target ?? null;
   }
 
   /** Would this route leave everyone able to finish? */
@@ -496,7 +503,9 @@ export class World {
   acrossFrom(p: Plane): Plane | undefined { return this.planes.find((q) => q !== p && willCross(q, lineOf(p.rwy))); }
 
   /** Games saved before `using` was kept have only the list. */
-  resume(): void { for (const u of this.uses) if (u.to === null && !this.using.has(u.plane)) this.using.set(u.plane, u); }
+  resume(): void {
+    this.sky.from ??= bearing(this.end); // nor did the wind have a direction
+    for (const u of this.uses) if (u.to === null && !this.using.has(u.plane)) this.using.set(u.plane, u); }
   private track(p: Plane, on: boolean): void {
     const open = this.using.get(p.id); if (on === !!open) return;
     if (open) { open.to = this.time; this.using.delete(p.id); return; }
@@ -562,6 +571,7 @@ export class World {
         else if (this.scenario.assist && p.delay < -8) p.routed = true;
         break;
       case 'taxiOut': {
+        if (tick % 10 === 0) crossIdle(this, p);
         this.ground(p, tick);
         const d = p.drive!;
         if (p.v > 0 || d.stopAt - d.s > AT_LINE) break;
@@ -578,7 +588,7 @@ export class World {
         if (p.takeoff) this.startEntering(p);
         break;
       case 'entering': case 'lined': case 'roll': this.takeoff(p, tick); break;
-      case 'climb': climbOut(p, gust, this.headwind, STEP); break;
+      case 'climb': climbOut(p, gust, this.headwindOn(p.rwy), STEP); break;
     }
     this.track(p, this.onRunway(p) && p.phase !== 'taxiOut' && p.phase !== 'holding');
   }
@@ -600,7 +610,7 @@ export class World {
       p.gear = Math.max(0, p.gear - STEP * 0.1);
       const full = p.alt < 780;
       if (full) {
-        const air = p.v + this.headwind;
+        const air = p.v + this.headwindOn(p.rwy);
         p.climb += (clamp(0.13 - (p.alt > 640 ? 0.09 : 0), 0, 0.14) - p.climb) * (1 - Math.exp(-STEP / 1.8));
         p.flaps = Math.max(0.35, p.flaps - STEP * 0.05); p.spoilers = 0;
         const shape = { mass: p.mass, airspeed: air, climb: p.climb, power: p.power, flaps: p.flaps, gear: p.gear, speedbrake: 0 };
@@ -615,7 +625,7 @@ export class World {
       }
       this.enter(p, 'pattern');
     }
-    flyIn(p, this.headwind, gust, STEP);
+    flyIn(p, this.headwindOn(p.rwy), gust, STEP);
     const toGo = a.threshold - a.s;
     if (p.phase === 'pattern' && Math.abs(this.across(p)) < 60 && toGo < a.base - 400) {
       this.enter(p, 'final');
@@ -673,7 +683,7 @@ export class World {
   private rollout(p: Plane, tick: number): void {
     const d = p.drive!;
     nod(p, 0, 2, STEP); bank(p, 0, 0.5, STEP); // the nose is let down gently
-    const air = p.v + this.headwind;
+    const air = p.v + this.headwindOn(p.rwy);
     p.reverse = p.v > 32 ? Math.min(1, p.reverse + STEP * 0.5) : Math.max(0, p.reverse - STEP * 0.5);
     p.spoilers = p.v > 18 ? Math.min(1, p.spoilers + STEP * 1.6) : Math.max(0, p.spoilers - STEP);
     const free = this.time - p.touchdown! > 1.6;
@@ -694,6 +704,7 @@ export class World {
   }
 
   private taxiIn(p: Plane, tick: number): void {
+    if (p.phase === 'taxiIn' && tick % 10 === 0) crossIdle(this, p);
     const d = p.drive!, before = d.s;
     if (d.path.length - d.s > 90 || p.v > 4) this.ground(p, tick);
     else this.ground(p, tick, { accel: 0.4 });
@@ -751,7 +762,7 @@ export class World {
       return;
     }
     for (const b of [...p.held]) { this.blocks.release(b, p.id); p.held.delete(b); }
-    const air = p.v + this.headwind;
+    const air = p.v + this.headwindOn(p.rwy);
     p.power = spool(p.power, p.hustle ? 1 : TAKEOFF_POWER, STEP);
     p.pull = Math.max(0, rolling(p.type, p.mass, air, p.power)); p.v += p.pull * STEP;
     d.s += p.v * STEP;

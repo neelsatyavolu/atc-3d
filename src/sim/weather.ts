@@ -1,57 +1,56 @@
 // The weather of a shift. Most keep one sky throughout; an open shift can have a whole day of it, planned ahead from its seed:
-// fog that burns off, rain that comes through, a wind that turns the airport round.
+// fog that burns off, rain that comes through, a wind that turns the airport round or closes some of its runways.
 import { KT } from './aircraft.ts';
-import { CODE } from './airport.ts';
-import { FLOWS } from './network.ts';
+import { DAYS, type Day, type Key, NIGHT, varied } from './days.ts';
+import { divert } from './divert.ts';
+import { FLOWS, type Line } from './network.ts';
+import { USUAL, bearing, flowFor, gusts, shut, turns, usualEnd } from './wind.ts';
 import { STEP, type World } from './world.ts';
 
-/** `cloud`, `fog`, `rain` and `gust` from 0 to 1; `wind` in knots down the runway in use. */
-export interface Sky { cloud: number; fog: number; rain: number; wind: number; gust: number }
-/** An hour of the day, then cloud, fog, rain, wind and gusts. In between, one passes into the next. */
-type Key = readonly [hour: number, cloud: number, fog: number, rain: number, wind: number, gust: number];
-/** `flows`: from which hour the airport works which way. The first holds from midnight. */
-interface Day { id: string; keys: readonly Key[]; flows: readonly (readonly [number, string])[] }
+/** `cloud`, `fog`, `rain` and `gust` from 0 to 1; `wind` in knots, and `from` where it comes from by the compass, in degrees. */
+export interface Sky { cloud: number; fog: number; rain: number; from: number; wind: number; gust: number }
 
-const HOUR = 3600, DAY = 24 * HOUR;
-/** Every day begins and ends like this, so that one runs into the next. */
-const NIGHT: Sky = { cloud: 0.3, fog: 0, rain: 0, wind: 5, gust: 0.1 };
+const HOUR = 3600, DAY = 24 * HOUR, RAD = Math.PI / 180;
 
-const SAN: readonly Day[] = [
-  { id: 'marine layer', flows: [[0, '27']], keys: [[3, 0.75, 0.2, 0, 3, 0], [5, 0.92, 0.75, 0, 3, 0], [7.4, 0.92, 0.7, 0, 3, 0], [8.8, 0.88, 0.15, 0, 5, 0.1], [10.5, 0.55, 0, 0, 8, 0.2], [12, 0.2, 0, 0, 11, 0.3], [17, 0.25, 0, 0, 11, 0.3], [20, 0.75, 0.1, 0, 6, 0.1], [22, 0.85, 0.3, 0, 4, 0]] },
-  { id: 'front', flows: [[0, '27'], [9.7, '09'], [14.6, '27']], keys: [[5, 0.4, 0, 0, 4, 0.1], [7.5, 0.72, 0, 0, 5, 0.2], [9, 0.9, 0.05, 0.12, 6, 0.4], [10.5, 0.96, 0.15, 0.45, 13, 0.7], [12.3, 1, 0.2, 0.9, 17, 1], [13.4, 0.95, 0.12, 0.5, 14, 0.8], [14.4, 0.85, 0.05, 0.1, 9, 0.5], [15.2, 0.6, 0, 0, 14, 0.6], [18, 0.4, 0, 0, 12, 0.4], [21, 0.25, 0, 0, 7, 0.2]] },
-  { id: 'santa ana', flows: [[0, '09'], [11.2, '27']], keys: [[3, 0.05, 0, 0, 8, 0.3], [6, 0.05, 0, 0, 12, 0.6], [9.5, 0.05, 0, 0, 10, 0.5], [11, 0.08, 0, 0, 5, 0.2], [13, 0.1, 0, 0, 9, 0.3], [18, 0.12, 0, 0, 8, 0.2]] },
-  { id: 'showers', flows: [[0, '27']], keys: [[5, 0.55, 0, 0, 7, 0.3], [7.4, 0.72, 0, 0, 8, 0.3], [7.9, 0.92, 0.05, 0.5, 12, 0.6], [8.5, 0.72, 0, 0, 10, 0.4], [11, 0.5, 0, 0, 12, 0.4], [12.6, 0.9, 0.08, 0.7, 15, 0.8], [13.5, 0.7, 0, 0, 12, 0.5], [16, 0.55, 0, 0, 13, 0.4], [16.7, 0.9, 0.05, 0.4, 13, 0.6], [17.5, 0.5, 0, 0, 10, 0.3], [21, 0.4, 0, 0, 6, 0.2]] },
-  { id: 'evening fog', flows: [[0, '27']], keys: [[6, 0.35, 0.05, 0, 4, 0], [11, 0.1, 0, 0, 9, 0.2], [16, 0.2, 0, 0, 10, 0.2], [18.2, 0.7, 0.15, 0, 7, 0.1], [19.6, 0.92, 0.75, 0, 4, 0], [22.6, 0.92, 0.8, 0, 3, 0]] },
-];
-/** In low cloud or fog nobody at San Francisco sees the plane beside them, so only one of the 28s takes landings. */
-const SFO: readonly Day[] = [
-  { id: 'morning fog', flows: [[0, 'west'], [3.5, 'fog'], [9.6, 'west']], keys: [[3, 0.8, 0.3, 0, 4, 0], [5, 0.95, 0.8, 0, 4, 0], [8.2, 0.92, 0.7, 0, 5, 0], [9.6, 0.85, 0.2, 0, 7, 0.1], [11, 0.5, 0, 0, 10, 0.2], [13, 0.2, 0, 0, 14, 0.3], [18, 0.2, 0, 0, 15, 0.3], [21, 0.3, 0, 0, 9, 0.2]] },
-  { id: 'karl', flows: [[0, 'west'], [17.2, 'fog'], [23, 'west']], keys: [[6, 0.3, 0, 0, 5, 0.1], [11, 0.1, 0, 0, 10, 0.2], [14.5, 0.2, 0, 0, 17, 0.4], [16.4, 0.72, 0.2, 0, 18, 0.4], [17.8, 0.94, 0.8, 0, 16, 0.3], [21.5, 0.94, 0.75, 0, 11, 0.1], [23, 0.7, 0.2, 0, 7, 0.1]] },
-  { id: 'storm', flows: [[0, 'west'], [8.8, 'fog'], [14.8, 'west']], keys: [[5, 0.45, 0, 0, 5, 0.1], [7.6, 0.72, 0.02, 0, 7, 0.3], [9, 0.92, 0.1, 0.2, 9, 0.5], [11, 1, 0.22, 0.85, 14, 0.9], [13.2, 0.95, 0.15, 0.55, 13, 0.8], [14.6, 0.84, 0.05, 0.08, 14, 0.6], [16, 0.55, 0, 0, 16, 0.5], [20, 0.35, 0, 0, 10, 0.3]] },
-  { id: 'showers', flows: [[0, 'west']], keys: [[6, 0.5, 0, 0, 8, 0.3], [8.4, 0.72, 0, 0, 10, 0.3], [9, 0.8, 0.02, 0.45, 14, 0.6], [9.8, 0.6, 0, 0, 13, 0.4], [13, 0.5, 0, 0, 15, 0.4], [14.1, 0.8, 0.02, 0.6, 18, 0.7], [15, 0.6, 0, 0, 16, 0.4], [18.8, 0.8, 0.02, 0.35, 14, 0.5], [19.7, 0.4, 0, 0, 10, 0.2]] },
-  { id: 'fine', flows: [[0, 'west']], keys: [[6, 0.35, 0.05, 0, 5, 0.1], [9, 0.15, 0, 0, 7, 0.1], [13, 0.3, 0, 0, 14, 0.3], [17, 0.45, 0, 0, 16, 0.3], [21, 0.3, 0, 0, 9, 0.2]] },
-];
-/** Atlanta: fog before sunrise, storms in the afternoon, and fronts that turn the airport to the east for a while. */
-const ATL: readonly Day[] = [
-  { id: 'storms', flows: [[0, 'west']], keys: [[5, 0.3, 0.05, 0, 3, 0], [9, 0.25, 0, 0, 5, 0.1], [13, 0.5, 0, 0, 8, 0.3], [15.2, 0.75, 0, 0, 10, 0.5], [15.8, 1, 0.12, 0.95, 18, 1], [16.7, 0.95, 0.1, 0.5, 11, 0.5], [17.6, 0.7, 0, 0, 7, 0.2], [18.6, 0.95, 0.1, 0.7, 13, 0.7], [19.5, 0.6, 0, 0, 6, 0.2], [22, 0.35, 0, 0, 4, 0.1]] },
-  { id: 'morning fog', flows: [[0, 'west']], keys: [[3, 0.6, 0.3, 0, 2, 0], [5.5, 0.9, 0.75, 0, 2, 0], [7.6, 0.85, 0.65, 0, 3, 0], [9, 0.6, 0.1, 0, 5, 0.1], [11, 0.3, 0, 0, 6, 0.2], [16, 0.35, 0, 0, 8, 0.2], [21, 0.2, 0, 0, 4, 0]] },
-  { id: 'wedge', flows: [[0, 'east'], [13.6, 'west']], keys: [[4, 0.9, 0.1, 0, 7, 0.2], [7, 0.95, 0.15, 0.2, 9, 0.3], [9.5, 0.95, 0.12, 0.4, 10, 0.4], [11.5, 0.88, 0.05, 0.05, 7, 0.2], [13.3, 0.7, 0, 0, 4, 0.1], [16, 0.45, 0, 0, 8, 0.2], [20, 0.3, 0, 0, 5, 0.1]] },
-  { id: 'front', flows: [[0, 'east'], [10.2, 'west']], keys: [[5, 0.6, 0, 0, 7, 0.3], [8, 0.85, 0, 0.05, 9, 0.5], [9.2, 1, 0.12, 0.8, 12, 0.9], [10, 0.92, 0.05, 0.3, 7, 0.6], [11, 0.6, 0, 0, 14, 0.7], [15, 0.25, 0, 0, 14, 0.5], [20, 0.1, 0, 0, 7, 0.2]] },
-  { id: 'fine', flows: [[0, 'west']], keys: [[6, 0.15, 0.05, 0, 3, 0], [11, 0.25, 0, 0, 6, 0.1], [16, 0.4, 0, 0, 8, 0.2], [21, 0.15, 0, 0, 4, 0]] },
-];
-const DAYS = { ksan: SAN, ksfo: SFO, katl: ATL }[CODE];
-
-/** The plan of the day that begins at the last midnight: never the same twice running. */
-export function dayOf(seed: number, clock: number): Day {
-  const n = Math.floor(clock / DAY), at = (seed % 997) + 997;
-  return DAYS[(at + n * (1 + (at % (DAYS.length - 1)))) % DAYS.length]!;
+const kindOfDay = (seed: number, n: number): Day => { const at = (seed % 997) + 997; return DAYS[(at + n * (1 + (at % (DAYS.length - 1)))) % DAYS.length]!; };
+/** From which second of the day the airport works which way. */
+type Turns = readonly (readonly [at: number, flow: string])[];
+const planned = new Map<string, { day: Day; flows: Turns }>();
+/** The plan of one day: worked out once, and the same whoever asks. */
+function planOf(seed: number, clock: number): { day: Day; flows: Turns } {
+  const n = Math.floor(clock / DAY), key = `${seed} ${n}`, known = planned.get(key); if (known) return known;
+  const day = varied(kindOfDay(seed, n), Math.imul(seed + 1, 73856093) ^ Math.imul(n + 1, 19349663)), plan = { day, flows: turnsOf((t) => skyOf(day, seed, n * DAY + t)) };
+  if (planned.size > 40) planned.clear();
+  planned.set(key, plan); return plan;
 }
-export function skyAt(seed: number, clock: number): Sky {
-  const { keys } = dayOf(seed, clock), h = (clock % DAY) / HOUR, { cloud, fog, rain, wind, gust } = NIGHT, still = [cloud, fog, rain, wind, gust] as const;
-  const all: readonly Key[] = [[0, ...still], ...keys, [24, ...still]], i = all.findIndex((k) => k[0] > h), a = all[i - 1]!, b = all[i]!, f = (h - a[0]) / (b[0] - a[0]), mix = (k: 1 | 2 | 3 | 4 | 5) => a[k] + (b[k] - a[k]) * f;
-  return { cloud: mix(1), fog: mix(2), rain: mix(3), wind: mix(4), gust: mix(5) };
+/** Seconds between two looks at the wind, how long it has to last before anybody acts on it, and the least time between two changes. */
+const LOOK = 300, LASTS = 600, STAYS = 2400;
+function turnsOf(sky: (t: number) => Sky): Turns {
+  const out: [number, string][] = [[0, USUAL]];
+  for (let t = LOOK; t < DAY; t += LOOK) {
+    const [since, now] = out.at(-1)!, next = flowFor(sky(t), now);
+    if (next !== now && (t - since >= STAYS || since === 0) && flowFor(sky(t + LASTS), now) === next) out.push([t, next]);
+  }
+  return out;
 }
-export const flowAt = (seed: number, clock: number): string => dayOf(seed, clock).flows.findLast(([h]) => h * HOUR <= clock % DAY)![1];
+/** The plan of the day that begins at the last midnight: never the same kind twice running. */
+export const dayOf = (seed: number, clock: number): Day => planOf(seed, clock).day;
+/** Slow swings about what is planned, from -1 to 1: no wind keeps quite still. */
+const swing = (seed: number, clock: number, minutes: number): number => 0.6 * Math.sin(clock / (minutes * 9.5) + seed) + 0.4 * Math.sin(clock / (minutes * 4.1) + seed * 1.7);
+function skyOf({ keys }: Day, seed: number, clock: number): Sky {
+  const h = (clock % DAY) / HOUR, all: readonly Key[] = [[0, ...NIGHT], ...keys, [24, ...NIGHT]], i = all.findIndex((k) => k[0] > h), a = all[i - 1]!, b = all[i]!, f = (h - a[0]) / (b[0] - a[0]);
+  const mix = (x: number, y: number) => x + (y - x) * f, along = (way: (r: number) => number) => mix(way(a[4] * RAD) * a[5], way(b[4] * RAD) * b[5]); // a wind that turns right round dies down on the way
+  const north = along(Math.cos), east = along(Math.sin), edge = Math.min(1, h, 24 - h); // midnight itself is always the same
+  return { cloud: mix(a[1], b[1]), fog: mix(a[2], b[2]), rain: mix(a[3], b[3]), gust: mix(a[6], b[6]), from: (Math.atan2(east, north) / RAD + 6 * edge * swing(seed, clock, 11) + 720) % 360, wind: Math.hypot(north, east) * (1 + 0.07 * edge * swing(seed + 5, clock, 7)) };
+}
+export const skyAt = (seed: number, clock: number): Sky => skyOf(dayOf(seed, clock), seed, clock);
+export const flowAt = (seed: number, clock: number): string => planOf(seed, clock).flows.findLast(([at]) => at <= clock % DAY)![1];
+/** The wind as the tower reads it out: to the nearest ten degrees, 360 for north. */
+export function windText(w: World): string {
+  if (!w.scenario.changes) return `wind ${w.end.slice(0, 2)}0° ${Math.max(0, Math.round(w.headwind / KT))} kt`;
+  const { sky } = w, from = Math.round(sky.from / 10) * 10 || 360, kt = Math.round(sky.wind), most = Math.round(gusts(sky));
+  return kt < 2 ? 'wind calm' : `wind ${String(from).padStart(3, '0')}° ${kt} kt${most - kt >= 5 ? `, gusts ${most}` : ''}`;
+}
 
 export type Kind = 'fog' | 'mist' | 'heavy rain' | 'rain' | 'light rain' | 'overcast' | 'some cloud' | 'clear';
 export const kindOf = (s: Sky): Kind => (s.fog > 0.5 ? 'fog' : s.rain > 0.6 ? 'heavy rain' : s.rain > 0.25 ? 'rain' : s.rain > 0.04 ? 'light rain' : s.fog > 0.18 ? 'mist' : s.cloud > 0.7 ? 'overcast' : s.cloud > 0.3 ? 'some cloud' : 'clear');
@@ -63,22 +62,23 @@ const lands = (flow: string): string => { const { arrive } = FLOWS[flow]!; retur
 /** The next change that matters, up to four hours ahead. */
 export function outlook(w: World): string | null {
   if (!w.scenario.changes) return null;
-  const now = matter(w.sky), flow = w.turnTo ?? w.flowName;
+  const now = matter(w.sky), flow = w.turnTo ?? w.flowName, closed = shut(flow);
   for (let t = w.clock + 60; t < w.clock + 4 * HOUR; t += 60) {
     const then = matter(skyAt(w.skySeed, t)), next = flowAt(w.skySeed, t);
-    if (next !== flow && !same(flow, next)) return `${lands(next)} from about ${about(t)}`;
+    if (turns(flow, next)) return `${lands(next)} from about ${about(t)}`;
+    const less = shut(next); if (less.length !== closed.length) return less.length ? `${named(less)} closed from about ${about(t)}` : `${named(closed)} open about ${about(t)}`;
     if (then !== now) return now === 'dry' || then !== 'dry' ? `${then === 'fog' ? 'Fog' : 'Rain'} from about ${about(t)}` : `${now === 'fog' ? 'Fog lifts' : 'Rain ends'} about ${about(t)}`;
   }
   return null;
 }
-/** Do both send planes out by the same ends? Then one can follow the other without emptying the airport. */
-const same = (a: string, b: string): boolean => FLOWS[a]!.depart.every((e) => FLOWS[b]!.depart.includes(e));
+const named = (lines: readonly Line[], first = 'R'): string => `${first}unway${lines.length > 1 ? 's' : ''} ${lines.map(usualEnd).join(' and ')}`;
 
 const TELLS: Readonly<Record<string, string>> = {
   'dry fog': 'Fog is on the field', 'rain fog': 'Fog is on the field', 'fog dry': 'The fog has lifted', 'dry rain': 'Rain has reached the airport. Landing planes need longer to stop', 'fog rain': 'Rain has reached the airport. Landing planes need longer to stop', 'rain dry': 'The rain has passed. The runway dries over the next few minutes',
 };
 /** Seconds ahead that the tower hears of a turn. */
 const NOTICE = 600;
+const CLOSING = 'closing';
 
 /** The sky of this moment, and what it means for the runways. */
 export function stepWeather(w: World, tick: number): void {
@@ -86,10 +86,11 @@ export function stepWeather(w: World, tick: number): void {
     const was = matter(w.sky); w.sky = skyAt(w.skySeed, w.clock); const now = matter(w.sky);
     if (was !== now) { w.note('sky', [], TELLS[`${was} ${now}`]!, 0); w.toldOf = null; }
     const soon = matter(skyAt(w.skySeed, w.clock + NOTICE)); if (soon !== now && soon !== 'dry' && w.toldOf !== soon) { w.toldOf = soon; w.note('sky', [], soon === 'fog' ? 'Fog is rolling in, and reaches the field in about ten minutes' : 'Rain is on its way, and reaches the field in about ten minutes', 0); }
-    if (w.turning === null) w.headwind = Math.round(w.sky.wind) * KT;
+    w.headwind = w.headwindOn(w.end);
   }
   if (tick % 20 === 0) { const to = Math.min(1, w.sky.rain * 2.2), s = STEP * 20; w.wet += (to - w.wet) * Math.min(1, s / (to > w.wet ? 90 : 480)); if (w.wet < 0.004) w.wet = 0; }
   if (tick % 20 === 0 || w.turning !== null) turnRunway(w);
+  if (tick % 20 === 0 && shut(w.flowName).length) divert(w);
 }
 
 /** Which way the airport should work just now. */
@@ -102,18 +103,22 @@ function wanted(w: World): string {
 function turnRunway(w: World): void {
   if (w.scenario.changes && w.turning === null) {
     const soon = flowAt(w.skySeed, w.clock + NOTICE);
-    if (soon !== w.flowName && !same(soon, w.flowName) && w.warnedOf !== soon) { w.warnedOf = soon; w.note('sky', [], `The wind is turning. ${lands(soon)} opens in about ten minutes`, 0); }
+    if (turns(w.flowName, soon)) { if (w.warnedOf !== soon) { w.warnedOf = soon; w.note('sky', [], `The wind is turning. ${lands(soon)} opens in about ten minutes`, 0); } }
+    else if (shut(soon).length && !shut(w.flowName).length && w.warnedOf !== CLOSING) { w.warnedOf = CLOSING; w.note('sky', [], `The wind is getting too strong for ${named(shut(soon), 'r')}, which close in about ten minutes`, 0); }
   }
   const next = w.turnTo ?? wanted(w); if (next === w.flowName) return;
-  if (same(w.flowName, next)) {
-    const fewer = FLOWS[next]!.arrive.length < w.flow.arrive.length; w.flowName = next; w.flow = FLOWS[next]!;
-    w.note('sky', [], fewer ? `Low cloud: from now on planes land on ${w.end} only` : `The cloud is up again: planes land on ${w.flow.arrive.join(' and ')}`, 0); return;
+  if (!turns(w.flowName, next)) {
+    const was = w.flow, open = shut(w.flowName), closed = shut(next); w.flowName = next; w.flow = FLOWS[next]!; w.warnedOf = null;
+    if (w.flow.arrive.length !== was.arrive.length) w.note('sky', [], w.flow.arrive.length < was.arrive.length ? `Low cloud: from now on planes land on ${w.end} only` : `The cloud is up again: planes land on ${w.flow.arrive.join(' and ')}`, 0);
+    if (closed.length > open.length) w.note('sky', [], `Too much wind: ${named(closed, 'r')} are closed. Takeoffs move to ${[...w.flow.depart].sort().join(' and ')}; planes already at the old runways may still go`, 0);
+    if (closed.length < open.length) { w.note('sky', [], `The wind has eased: ${named(open, 'r')} are open again for takeoffs`, 0); for (const p of w.planes) if (!p.arrival && p.phase === 'gate') p.rwy = w.mustUse(p) ?? w.flow.depart[0]!; }
+    return;
   }
   if (w.turning === null) {
     w.turning = w.time; w.turnTo = next; w.traffic.paused = true;
     w.note('switch', [], `Wind turning. Clear everyone on runway ${w.end}, then runway ${FLOWS[next]!.arrive[0]} opens`, 0);
   }
-  w.headwind = Math.max(-4 * KT, w.headwind - STEP * 0.03);
+  if (!w.scenario.changes) w.headwind = Math.max(-4 * KT, w.headwind - STEP * 0.03);
   const busy = w.planes.some((p) => !['gate', 'parked', 'taxiIn', 'climb'].includes(p.phase) || p.phase === 'climb' && p.alt < 180);
   const crossing = w.planes.some((p) => p.phase === 'taxiIn' && p.drive?.nodes.some((n, i) => n.id.startsWith('H:') && n.s > p.drive!.s && p.drive!.nodes[i + 1]?.id.startsWith('H:')));
   if (busy || crossing) return;
@@ -121,7 +126,8 @@ function turnRunway(w: World): void {
   w.turning = w.turnTo = w.warnedOf = null;
   w.flowName = next; w.flow = FLOWS[next]!;
   for (const p of w.planes) if (p.phase !== 'climb') p.rwy = w.flow.depart[0]!;
-  w.headwind = (w.scenario.changes ? Math.round(w.sky.wind) : w.scenario.wind) * KT;
+  if (!w.scenario.changes) w.sky = { ...w.sky, from: bearing(w.end) };
+  w.headwind = w.scenario.changes ? w.headwindOn(w.end) : w.scenario.wind * KT;
   w.traffic.paused = false;
   w.traffic.hurry();
   w.note('switch', [], `Runway ${w.end} is open`, bonus);

@@ -206,6 +206,71 @@
 "big": true
 }
 ]
+},
+"28s": {
+"arrive": [
+"28R",
+"28L"
+],
+"depart": [
+"28R",
+"28L"
+],
+"leave": {
+"28L": [
+-0.5,
+-0.2
+],
+"28R": [
+0.2,
+0.5
+]
+},
+"spots": [
+{
+"at": "F.r",
+"end": "28R",
+"crossing": true
+},
+{
+"at": "F",
+"end": "28L",
+"crossing": true
+},
+{
+"at": "F",
+"end": "28L",
+"crossing": true,
+"big": true
+}
+]
+},
+"28s low": {
+"arrive": [
+"28R"
+],
+"depart": [
+"28L"
+],
+"leave": {
+"28L": [
+-0.5,
+-0.2
+]
+},
+"spots": [
+{
+"at": "F",
+"end": "28L",
+"crossing": true
+},
+{
+"at": "F",
+"end": "28L",
+"crossing": true,
+"big": true
+}
+]
 }
 },
 "tastes": [
@@ -1070,6 +1135,10 @@
 "nA15": [
 1115.7,
 1666.3
+],
+"F115": [
+3597,
+115
 ]
 },
 "edges": [
@@ -4691,7 +4760,7 @@
 ]
 },
 "exits": {},
-"cross": null
+"cross": "F.n"
 },
 "M1": {
 "line": "01L/19R",
@@ -5072,6 +5141,49 @@
 0.8575,
 -0.5145
 ]
+},
+"F.n": {
+"line": "10R/28L",
+"hold": [
+3597,
+154
+],
+"links": [
+"F115"
+],
+"entries": {},
+"exits": {},
+"cross": "F",
+"late": true
+},
+"F.r": {
+"line": "10L/28R",
+"hold": [
+3597,
+76
+],
+"links": [
+"F115"
+],
+"entries": {
+"28R": [
+[
+3597,
+40
+],
+[
+3585,
+10
+],
+[
+3556,
+0
+]
+]
+},
+"exits": {},
+"cross": null,
+"late": true
 }
 },
 "stands": {

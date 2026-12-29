@@ -2,13 +2,15 @@
 // what a sensible call would be. It plays by the rules but never cleverly.
 import { commandsFor, give } from '../commands/commands.ts';
 import { NM, wakeMiles, wakeSeconds, isHeavy } from './aircraft.ts';
-import { farSide } from './exits.ts';
+import { beyond, farSide } from './exits.ts';
 import { CONNECTORS, type Line, type RunwayEnd, crossings, direction, lineNamed, lineOf, onLine } from './network.ts';
 import type { Plane } from './plane.ts';
 import { RUNWAY_GAP, type World } from './world.ts';
 
 /** Seconds before a landing on a crossing runway in which a takeoff still gets over it: 42 to be across, and the landing plane makes up its mind 9 before it is there. */
 const OVER = 60;
+/** And before one on its own runway, when those that cross it are closed. */
+const ROLL = 45;
 export class Autopilot {
   private readonly world: World;
   private last = 0;
@@ -31,7 +33,7 @@ export class Autopilot {
       const line = lineNamed(CONNECTORS[farSide(p)!.slice(2)]!.line); // everyone who waits goes across together
       if (crossed.has(line) || this.next(line).seconds > 38 && !w.occupants(undefined, line).length) { give(w, p, 'cross'); crossed.add(line); }
     }
-    for (const end of new Set(w.flow.depart)) if (!crossed.has(lineOf(end))) this.sendOff(end);
+    for (const end of w.leaving) if (!crossed.has(lineOf(end))) this.sendOff(end);
   }
   /** Two about to meet: the one with further to go holds. */
   private partMeetings(): void {
@@ -69,7 +71,7 @@ export class Autopilot {
     const wakeOk = (p: Plane) => w.rolls(p).every((r) => w.time - r.at > wakeSeconds(r.plane.type.wake, p.type.wake) + 1), clear = (p: Plane) => !w.acrossFrom(p);
     const send = (p: Plane, how: 'takeoff' | 'immediate') => { give(w, p, how); this.sent.set(line, p); };
     const crosser = w.planes.some((p) => canCross(w, p) && p.waiting > 40 && CONNECTORS[farSide(p)!.slice(2)]!.line === line.id);
-    if (lined) { if (room && wakeOk(lined) && clear(lined) && seconds > (crossings(line).length ? OVER : 0) && !busy.some((q) => q !== lined)) send(lined, 'takeoff'); return; }
+    if (lined) { if (room && wakeOk(lined) && clear(lined) && seconds > (crossings(line).some((c) => !w.shut.includes(c.line)) ? OVER : crossings(line).length ? ROLL : 0) && !busy.some((q) => q !== lined)) send(lined, 'takeoff'); return; }
     const first = queue[0];
     if (!first || crosser) return;
     // nobody lands here: the next one waits on the runway itself for its gap
@@ -86,5 +88,5 @@ export class Autopilot {
 }
 const can = (w: World, p: Plane, id: string): boolean => commandsFor(w, p).some((c) => c.id === id);
 /** Waits to cross, and there is room for it on the other side: nobody is held up for one that could not go anyway. */
-const canCross = (w: World, p: Plane): boolean => p.v < 0.3 && can(w, p, 'cross') && !w.blocks.blocker(`n:${farSide(p)!}`, p.id);
+const canCross = (w: World, p: Plane): boolean => p.v < 0.3 && can(w, p, 'cross') && !beyond(w, p);
 const toGo = (p: Plane): number => p.air!.threshold - p.air!.s;

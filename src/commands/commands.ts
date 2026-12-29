@@ -3,7 +3,7 @@ import { isHeavy } from '../sim/aircraft.ts';
 import { BASE, milesOut, moveTo, moves } from '../sim/approach.ts';
 import { CONNECTORS, lineNamed, readOut } from '../sim/network.ts';
 import { hasten } from '../sim/drive.ts';
-import { atCrossing, farSide, turnedOff } from '../sim/exits.ts';
+import { atCrossing, beyond, farSide, turnedOff } from '../sim/exits.ts';
 import { named } from '../sim/offers.ts';
 import type { Choice } from '../sim/routes.ts';
 import { type Plane, type SpeedMode, TAXIING } from '../sim/plane.ts';
@@ -161,7 +161,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
     case 'continue': p.holdPosition = false; return said('continue', 'continuing');
     case 'cross': {
       const over = farSide(p)!, line = lineNamed(CONNECTORS[over.slice(2)]!.line), what = world.inUse(line), roll = world.rollingAt(p, line); if (roll) return said(`cross runway ${what}`, `unable, ${roll.id} is taking off`, false);
-      const met = world.blocks.blocker(`n:${over}`, me); if (met) return said(`cross runway ${what}`, `unable, ${met} is in the way at ${over.slice(2)}`, false);
+      const met = beyond(world, p); if (met) return said(`cross runway ${what}`, `unable, ${met} is in the way at ${over.slice(2)}`, false);
       world.cross(p); return said(`cross runway ${what}`, `crossing ${what}`);
     }
     case 'lineup': world.startEntering(p); return said(`runway ${end}, line up and wait`, `line up and wait ${end}`);

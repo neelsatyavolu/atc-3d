@@ -20,7 +20,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .top .clock { font-size: 20px; }
 .top .weather { color: var(--ink-soft); white-space: nowrap; } .top .weather .soon:not(:empty) { margin-left: 16px; color: var(--ink); }
 @media (max-width: 1640px) { .top .weather .soon { display: none; } }
-.top .rwy { white-space: nowrap; padding: 2px 8px; background: var(--ink); color: var(--desk); }
+.top .rwy .shut { opacity: 0.72; } .top .rwy { white-space: nowrap; padding: 2px 8px; background: var(--ink); color: var(--desk); }
 .top .grow { flex: 1; }
 .top .calls { font-size: 14px; color: var(--ink-soft); white-space: nowrap; } .top .calls.last { color: var(--conflict); }
 .top .run { font-size: 14px; color: var(--clear); white-space: nowrap; }

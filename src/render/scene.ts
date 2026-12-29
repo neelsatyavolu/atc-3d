@@ -65,7 +65,7 @@ import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
 import { Lightning } from './lightning.ts';
 import { Rain } from './rain.ts';
-import { heading } from '../sim/network.ts'; import { SOUTH } from './stored.ts';
+import { windward } from '../sim/wind.ts'; import { SOUTH } from './stored.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
 /** Nearer than this, a plane never comes to a gate or leaves it by itself in view: metres. */
@@ -119,7 +119,7 @@ export class Airport implements View {
     r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = CustomToneMapping;
     if (rich) this.finish = new Finish(r.state.buffers.depth.getReversed());
     stage.replaceChildren(r.domElement);
-    this.weather = new Weather(r, this.scene, { cloud: 0.35, fog: 0, rain: 0, wind: 9, gust: 0 }, 12 * 3600);
+    this.weather = new Weather(r, this.scene, { cloud: 0.35, fog: 0, rain: 0, from: 280, wind: 9, gust: 0 }, 12 * 3600);
     this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), this.pour, !this.light && !matchMedia('(pointer: coarse)').matches);
     eyes.seen = (x, z) => { const p = new Vector3(x, 5, z), near = p.distanceTo(this.camera.position) < SEEN_FROM; p.project(this.camera); return near && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1; };
     this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!); this.lightning = new Lightning(this.scene, this.weather.sky.flash, this.cameras.calm);
@@ -223,7 +223,7 @@ export class Airport implements View {
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     c.updateMatrixWorld(); const planes = sides(c); SOUTH?.update(w); const cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     const moved = game.paused ? 0 : dt * game.speed;
-    this.smoke.update(w, moved, pixels); const h = heading(w.end) + Math.PI, gale = w.sky.wind * 0.514 * (1 + w.sky.gust * 0.5); this.rain.update(w.sky.rain, [Math.cos(h) * gale, Math.sin(h) * gale], shared.uFogColour.value, this.renderer.getPixelRatio());
+    this.smoke.update(w, moved, pixels); const h = windward(w.sky) + Math.PI, gale = w.sky.wind * 0.514 * (1 + w.sky.gust * 0.5); this.rain.update(w.sky.rain, [Math.cos(h) * gale, Math.sin(h) * gale], shared.uFogColour.value, this.renderer.getPixelRatio());
     const detail = pixels * STEPS[this.rung]!.detail, from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(), turned = from !== this.from; if (turned) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
     const ratio = this.renderer.getPixelRatio(); setPixels(pixels, ratio); this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * ratio, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     // what drives about is moved less often from further off, where a step is under a pixel, unless the view itself moves

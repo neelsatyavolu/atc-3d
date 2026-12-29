@@ -25,6 +25,13 @@ export const atCrossing = (p: Plane): boolean => { const n = crossingAhead(p); r
 /** The hold line on the other side. */
 export const farSide = (p: Plane): string | undefined => { const near = crossingAhead(p), d = p.drive!; return near && d.nodes[d.nodes.indexOf(near) + 1]?.id; };
 
+/** Who stands where it would come to a stop beyond the runway? Where the next hold line follows at once, the ground up to that has to be free as well, or its tail would stay on the runway. */
+export function beyond(w: World, p: Plane): string | undefined {
+  const far = farSide(p), d = p.drive!, i = d.nodes.findIndex((n) => n.id === far), from = d.nodes[i]; if (!from) return undefined;
+  const next = d.nodes.slice(i + 1).find((n) => n.id.startsWith('H:') && n.s - from.s < p.type.length + 60);
+  return w.blocks.blocker(`n:${far}`, p.id) ?? (next && d.spans.filter((b) => b.to > from.s && b.from <= next.s).map((b) => w.blocks.blocker(b.id, p.id)).find(Boolean));
+}
+
 /** With other runways about, planes leave only to their gate's own side: is there an exit there? */
 export function reaches(stand: string, end: RunwayEnd): boolean {
   const side = onLine(lineOf(end), ...STANDS[stand]!.stop)[1] > 0 ? 1 : -1; return LINES.length < 2 || Object.values(CONNECTORS).some((c) => c.exits[end] && c.side === side);
@@ -34,7 +41,7 @@ export function openExits(world: World, p: Plane, brake: number): Exit[] {
   const d = direction(p.rwy), l = lineOf(p.rwy);
   const onGround = p.phase === 'rollout', side = onLine(l, ...STANDS[p.stand]!.stop)[1] > 0 ? 1 : -1;
   const from = onGround ? onLine(l, p.x, p.z)[0] : l.thresholds[p.rwy]! + d * 480;
-  const v = onGround ? p.v : p.type.approach - world.headwind;
+  const v = onGround ? p.v : p.type.approach - world.headwindOn(p.rwy);
   return Object.values(CONNECTORS).flatMap((c) => {
     const e = c.exits[p.rwy];
     if (!e || LINES.length > 1 && c.side !== side) return []; // with other runways about, only off to the gate's own side
