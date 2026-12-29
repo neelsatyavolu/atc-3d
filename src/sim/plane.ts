@@ -76,7 +76,11 @@ export interface Plane {
   holdPosition: boolean;
   /** Its crew has not yet seen the plane it will have to stop for. */
   late?: boolean;
-  takeoff: boolean; // cleared
+  takeoff: boolean; // cleared, at the runway or on the way to it
+  /** That was for an immediate one: it hurries from the hold line on. */
+  quick?: boolean;
+  /** Metres from where it began to turn onto the runway to where it would have held short. */
+  line?: number;
   crossTo: string | null;
   lineupSpot: number; // path distance where it stops when only lining up
   waiting: number; // seconds spent waiting for the player

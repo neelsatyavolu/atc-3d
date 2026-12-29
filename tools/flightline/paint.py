@@ -7,6 +7,7 @@ import collections, gzip, json, os, sys
 import numpy as np, shapely
 from mapbox_earcut import triangulate_float64 as earcut
 from concurrent.futures import ProcessPoolExecutor
+import missing
 from ground import AREA, ATL, DATA, LEVEL, WORLD, ours, pieces
 TILE, FINE = 256, 32
 COLOURS = ['paint_black', 'paint_red', 'paint_white', 'paint_yellow', 'paint_blue', 'ground_road'][:4 if ATL else 6]  # painted in this order, but for the service roads' own surface, which lies under it all
@@ -109,6 +110,8 @@ if __name__ == '__main__':
             elif name in ('paint_yellow', 'paint_black'):
                 gone, new = theirs.buffer(.45), path.buffer(.075 if name == 'paint_yellow' else .15, cap_style='flat'); near = lambda p: p.intersects(gone)
                 parts = [(c, q) for c, p in parts for q in (shapely.get_parts(p.difference(gone)) if near(p) else [p]) if q.area > .03] + [(tuple(np.floor(np.array(new.centroid.coords[0]) / TILE).astype(int)), new)]
+            if not ATL and name == 'paint_yellow':
+                part = missing.isle().buffer(4); parts = [(c, p) for c, p in parts if not part.contains(p)] + [(tuple(np.floor(np.array(p.centroid.coords[0]) / TILE).astype(int)), p) for p in missing.lines()]
             if ATL and name != 'paint_white': parts = missed_hold(parts, name)
             if name == 'paint_black': black = [p for _, p in parts]
             if ATL and name == 'paint_yellow': parts = along_grass(parts, black)

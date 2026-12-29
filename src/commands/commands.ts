@@ -3,7 +3,7 @@ import { isHeavy } from '../sim/aircraft.ts';
 import { BASE, milesOut, moveTo, moves } from '../sim/approach.ts';
 import { CONNECTORS, lineNamed, readOut } from '../sim/network.ts';
 import { hasten } from '../sim/drive.ts';
-import { atCrossing, beyond, farSide, turnedOff } from '../sim/exits.ts';
+import { atCrossing, beyond, crossingAhead, farSide, turnedOff } from '../sim/exits.ts';
 import { named } from '../sim/offers.ts';
 import type { Choice } from '../sim/routes.ts';
 import { type Plane, type SpeedMode, TAXIING } from '../sim/plane.ts';
@@ -63,6 +63,9 @@ export function commandsFor(world: World, p: Plane): Command[] {
         out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi to gate', { opens: 'routes', main: !p.routed && p.arrival && !next }));
         out.push(p.holdPosition ? C('continue', '2', 'Continue', { main: true }) : C('hold', '2', met ? `Hold for ${met}` : 'Hold position', { main: !!met }));
         if (p.routed && !p.hustle && !p.holdPosition) out.push(C('expedite', '3', 'Expedite'));
+        // on its way to the runway with nothing left to cross; immediate is not on its usual key, which here is Expedite's
+        if (p.phase === 'taxiOut' && p.takeoff) out.push(C('cancel', '9', 'Cancel takeoff', { danger: true }));
+        else if (p.phase === 'taxiOut' && p.routed && !p.holdPosition && !crossingAhead(p)) out.push(C('takeoff', '1', 'Cleared for takeoff'), C('immediate', '4', 'Immediate takeoff'));
       }
       break;
     }
@@ -157,7 +160,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
       const by = words ? ` via ${words}` : '';
       return said(p.arrival ? `taxi to gate ${p.stand}${by}` : `runway ${p.rwy} at ${pick.target.slice(2)}, taxi${by}`, words ? `via ${words}` : p.arrival ? `gate ${p.stand}` : `runway ${p.rwy}`);
     }
-    case 'hold': p.holdPosition = true; return said('hold position', 'holding');
+    case 'hold': p.holdPosition = true; p.takeoff = p.quick = false; return said('hold position', 'holding');
     case 'continue': p.holdPosition = false; return said('continue', 'continuing');
     case 'cross': {
       const over = farSide(p)!, line = lineNamed(CONNECTORS[over.slice(2)]!.line), what = world.inUse(line), roll = world.rollingAt(p, line); if (roll) return said(`cross runway ${what}`, `unable, ${roll.id} is taking off`, false);
@@ -169,10 +172,13 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
       p.takeoff = true;
       return said(`runway ${end}, cleared for takeoff`, `cleared for takeoff ${end}`);
     case 'immediate':
-      if (isHeavy(p.type.wake) && p.phase === 'holding') return said(`runway ${end}, cleared immediate takeoff`, 'unable immediate, we need a moment', false);
-      p.takeoff = true; p.hustle = true; p.delay = Math.min(p.delay, 0.6);
+      if (isHeavy(p.type.wake) && (p.phase === 'holding' || p.phase === 'taxiOut')) return said(`runway ${end}, cleared immediate takeoff`, 'unable immediate, we need a moment', false);
+      p.takeoff = p.quick = true;
+      if (p.phase === 'taxiOut') return said(`runway ${end}, cleared immediate takeoff`, `cleared for takeoff ${end}`);
+      p.hustle = true; p.delay = Math.min(p.delay, 0.6);
       return said(`runway ${end}, cleared immediate takeoff`, `rolling ${end}`);
     case 'cancel':
+      if (p.phase === 'taxiOut') { world.cancelTakeoff(p); return said('hold short, cancel takeoff', 'holding short'); }
       return world.cancelTakeoff(p) ? said('hold position, cancel takeoff', 'holding position') : said('cancel takeoff, line up and wait', 'lining up and waiting');
   }
 }

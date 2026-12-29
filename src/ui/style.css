@@ -21,6 +21,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .top .weather { color: var(--ink-soft); white-space: nowrap; } .top .weather .soon:not(:empty) { margin-left: 16px; color: var(--ink); }
 @media (max-width: 1640px) { .top .weather .soon { display: none; } }
 .top .rwy .shut { opacity: 0.72; } .top .rwy { white-space: nowrap; padding: 2px 8px; background: var(--ink); color: var(--desk); }
+.top .busy { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); white-space: nowrap; } .busy b { color: var(--ink); font-weight: 600; }
+.busy .bars { display: flex; align-items: flex-end; gap: 2px; height: 20px; } .busy i { width: 5px; background: var(--edge); } .busy i:first-child { background: var(--ink); } .busy i.none { height: 1px !important; }
 .top .grow { flex: 1; }
 .top .calls { font-size: 14px; color: var(--ink-soft); white-space: nowrap; } .top .calls.last { color: var(--conflict); }
 .top .run { font-size: 14px; color: var(--clear); white-space: nowrap; }
@@ -199,13 +201,13 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 }
 /* the airports name their views differently, so the bar tries for itself what fits (Hud.fitTop): each step leaves out a little more */
 .top.s1 { gap: 12px; } .top.s1 :is(.views, .tools) button { padding: 0 8px; } .top.s5 .views button { min-width: 0; }
-.top.s2 .weather .more, .top.s3 .run, .top.s4 .weather, .top.s5 .wide { display: none; }
+.top.s2 .weather .more, .top.s2 .busy .next, .top.s6 .busy :is(.name, .of), .top.s6 .rwy .shut, .top.s3 .run, .top.s4 .weather, .top.s5 .wide { display: none; }
 .top.s6 .views { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; } .top.s6 .views button { flex: none; } .top.s6 .own { position: static; } .top.s6 .grow { display: none; }
 .helper { white-space: nowrap; }
 @media (max-width: 420px) { .top .run { display: none; } } /* the score would go to a line of its own */
 @media (max-width: 620px) { .top .helper { display: none; } } /* it is in the pause sheet */
 @media (max-width: 860px) {
-  .helper .wide, .top .weather { display: none; } .top .tools button { padding: 0 8px; }
+  .helper .wide, .top .weather, .top .rwy .shut, .busy :is(.next, .name, .of) { display: none; } .top .busy { gap: 6px; } .top .tools button { padding: 0 8px; }
   .title > div:first-child { display: contents; } .title .fine { order: 3; margin: 0; }
   .top { height: 88px; flex-wrap: wrap; gap: 0 12px; padding: 0 8px; align-content: center; } .views { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; }
   .views .own { position: static; } .mine { top: 92px; right: 8px; }
@@ -214,7 +216,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 }
 @media (max-width: 560px) {
   :root { --strip-w: 190px; } .board.open { width: 232px; } #hud:has(.ask:not([hidden])) .board.open { top: calc(152px + var(--warn, 0px)); max-height: calc(100% - 160px - var(--warn, 0px) - var(--rib, 80px)); } /* the whole list stands in for the tags, which are hidden while it is open */
-  .top { gap: 0 8px; } .top .rwy { display: none; } .top .tools { gap: 0; } .top .score { min-width: 4ch; }
+  .top { gap: 0 8px; } .top .rwy { display: none; } .busy .bars { gap: 1px; } .busy i { width: 3px; } .top .tools { gap: 0; } .top .score { min-width: 4ch; }
   .alert { white-space: normal; width: calc(100vw - 16px); text-align: center; } .coach { bottom: calc(var(--rib, 76px) + 8px + var(--mini-h, 0px)); font-size: 14px; } .title h1 { font-size: 48px; } .title .lead { font-size: 16px; } .sheet { --pad: 20px; padding: var(--pad) 16px; } .shift:not(.begin) .best { display: none; }
   .card.low { top: auto; left: 0; right: 0; bottom: var(--rib, 76px); width: auto; border-radius: 4px 4px 0 0; max-height: 58vh; overflow: auto; transform: none; padding: 10px; }
   .mini { right: 8px; width: min(calc(100vw - 16px), 39vh); } #hud:has(.mini:not(.folded)) :is(.radio, .points), #hud:has(.board.open) :is(.radio, .points) { display: none; } /* they would cover who needs you */ #hud:has(.card:not([hidden])) .mini, #hud:has(.board.open) .mini { display: none; } /* the card needs the room */
@@ -227,7 +229,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 @media (max-width: 560px) and (max-height: 700px) { .card.low { max-height: 50vh; } }
 /* a phone held sideways: one bar, and the rest of the little height for the airport */
 @media (max-height: 500px) and (min-width: 561px) {
-  .top { height: 44px; flex-wrap: nowrap; gap: 0 8px; padding: 0 8px; } .top .rwy, .top .grow, .top .weather, .helper .wide { display: none; } .top .tools button { padding: 0 8px; } .top .clock, .top .score { font-size: 16px; } .top .score { min-width: 4ch; } .top .tools { gap: 0; }
+  .top { height: 44px; flex-wrap: nowrap; gap: 0 8px; padding: 0 8px; } .top .rwy, .top .grow, .top .weather, .busy :is(.next, .name), .helper .wide { display: none; } .top .tools button { padding: 0 8px; } .top .clock, .top .score { font-size: 16px; } .top .score { min-width: 4ch; } .top .tools { gap: 0; }
   .views { order: 0; flex: 1; width: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; } .views .own { position: static; } .mine { top: 48px; right: 8px; }
   .board, .alert, .points, .ask { top: 52px; } .ask:not([hidden]) + .points { top: 100px; } .board { left: 8px; max-height: calc(100% - 136px); } .quiet { top: 92px; }
   .mini { right: 8px; flex-direction: row; width: min(560px, 76vw); } .mini .pane { flex: 1; min-width: 0; } .mini .pane + .pane { border-top: 0; border-left: 1px solid #3b4d49; } #hud:has(.card:not([hidden])) .mini { display: none; }
