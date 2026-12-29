@@ -22,7 +22,7 @@ const flight = ([id, paint, type, at, arr, city, then, early = 0]: Row): Flight 
 export const FLIGHTS: readonly Flight[] = (timetable.flights as Row[]).map(flight);
 /** Flights that are not real, for the hours when few are. They only fly by the timetable. */
 export const EXTRAS: readonly Flight[] = (extras.flights as Row[]).map((r) => ({ ...flight(r), extra: true }));
-const ALL = [...FLIGHTS, ...EXTRAS].sort((a, b) => a.at - b.at);
+export const ALL = [...FLIGHTS, ...EXTRAS].sort((a, b) => a.at - b.at);
 /** With this many real flights within eight minutes, the airport has enough to do. */
 const BUSY = { ksan: 10, ksfo: 16, katl: 14 }[CODE];
 const GATES = timetable.gates as Readonly<Record<string, readonly string[]>>;
@@ -227,6 +227,8 @@ export class Traffic {
 
   /** Departures on their way out, for each runway they leave from. */
   private get waiting(): number { const w = this.world; return w.planes.filter((p) => !p.arrival && ['ready', 'taxiOut', 'holding'].includes(p.phase)).length / new Set(w.flow.depart).size; }
+  /** Departures in line beyond the few there always are. */
+  get line(): number { return Math.max(0, this.waiting - FEW) * new Set(this.world.flow.depart).size; }
   /** How much wider than usual approach control leaves the gaps, for the departures that wait. */
   private get room(): number { return 1 + clamp(this.waiting - FEW, 0, 6) * 0.12; }
   /** Keeping to the timetable: seconds until the next one is due. */

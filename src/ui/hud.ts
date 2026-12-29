@@ -17,6 +17,7 @@ import { LINES } from '../sim/network.ts';
 import { kindOf, outlook, windText } from '../sim/weather.ts';
 import { usualEnd } from '../sim/wind.ts';
 import type { Fit } from '../sim/forecast.ts';
+import { Meter } from './meter.ts';
 import { rankOf } from './rank.ts';
 import { Ribbon } from './ribbon.ts';
 import { Tags } from './tags.ts';
@@ -31,6 +32,7 @@ export class Hud {
   private readonly clock = h('span.clock.code');
   private readonly weather = h('span.weather');
   private readonly landing = h('span', {}); private readonly closed = h('span.shut', {}); private readonly runway = h('span.rwy.code', {}, this.landing, this.closed);
+  private readonly meter = new Meter();
   private readonly score = h('span.score.code'); private readonly calls = h('span.calls.code'); private readonly run = h('span.run', { title: 'Landings and takeoffs in a row without a slip. Every five earn a bonus' });
   private readonly speed = h('button', { type: 'button', title: 'Speed (, and .)' });
   private readonly pauseButton = h('button', { type: 'button', title: 'Pause (Space)' }, 'Pause');
@@ -58,7 +60,7 @@ export class Hud {
     this.pauseButton.onclick = act.pause; this.quiet.onclick = () => { game.skipping = !game.skipping; };
     const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': String(act.muted) }, act.muted ? 'Muted' : 'Sound');
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
-    this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, this.helper, sound, this.pauseButton), this.calls, this.run, this.score);
+    this.top = h('div.top', {}, this.clock, this.runway, this.meter.root, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, this.helper, sound, this.pauseButton), this.calls, this.run, this.score);
     this.root.replaceChildren(this.board.root, this.asks.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, this.strip);
     // on a small screen the list makes room for a warning, however many lines it takes
     const warn = (): void => this.root.style.setProperty('--warn', `${this.alert.offsetHeight ? this.alert.offsetHeight + 6 : 0}px`); warn(); new ResizeObserver(warn).observe(this.alert); void document.fonts?.ready.then(() => { this.topFor = ''; }); // measured in the real typeface
@@ -137,7 +139,7 @@ export class Hud {
     const lives = w.scenario.lives, n = w.stats.conflicts; this.calls.hidden = !lives; if (lives) { text(this.calls, innerWidth <= 560 ? `${n}/${lives}` : `${n}/${lives} close calls`); this.calls.title = `The shift ends at ${lives} close calls`; cls(this.calls, 'last', n >= lives - 1); }
     text(this.score, String(Math.round(w.score))); text(this.landing, `Rwy ${[...w.flow.arrive].sort().join(' ')}`); const shut = w.shut.map(usualEnd); text(this.closed, shut.length ? ` · ${shut.join(' ')} closed` : ''); if (LINES.length > 1) this.runway.title = `Landing on ${w.flow.arrive.join(' and ')}, taking off from ${w.flow.depart.join(', ')}${shut.length ? `. Too much wind for ${shut.join(' and ')}` : ''}`; text(this.speed, `${g.speed}×`);
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
-    if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); this.drawSky(); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.fitTop(); this.measure(); }
+    if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); this.drawSky(); this.meter.draw(w); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.fitTop(); this.measure(); }
     this.rising.draw(now);
     this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.hover?.item.points ?? g.menu?.items[g.menu.on]?.points ?? []);
     // the strip creeps by a few pixels a second, so it need not be drawn afresh every frame, nor, unless frames are slow to come, in the one that goes over the list
@@ -150,7 +152,7 @@ export class Hud {
   /** The top bar leaves out what matters least until the score is on the screen; on a small one it has rows, or a list to push along, instead. */
   private topFor = '';
   private fitTop(): void {
-    const key = [innerWidth, innerHeight, ...[this.score, this.run, this.calls, this.runway, this.weather, this.helper, this.pauseButton].map((e) => (e.hidden ? 0 : e.textContent!.length))].join(' '); if (key === this.topFor) return; this.topFor = key;
+    const key = [innerWidth, innerHeight, ...[this.score, this.run, this.calls, this.runway, this.meter.root, this.weather, this.helper, this.pauseButton].map((e) => (e.hidden ? 0 : e.textContent!.length))].join(' '); if (key === this.topFor) return; this.topFor = key;
     const own = innerWidth <= 860 || innerHeight <= 500;
     for (let n = 0; n <= 6; n++) { for (let k = 1; k <= 6; k++) cls(this.top, `s${k}`, !own && k <= n); if (own || this.score.getBoundingClientRect().right <= innerWidth - 8) return; }
   }

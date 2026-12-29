@@ -387,7 +387,7 @@ export class World {
     // and its hold lines: a plane waiting to cross still waits, whatever its new route
     const nodes = d.nodes.filter((n) => n.s > d.s + 1 && (route.legs.length ? n.s < at.s - 1 : n.s <= at.s)).map((n) => ({ id: n.id, u: n.s - d.s }));
     const way = join({ ...before, spans: behind, nodes }, ...(route.legs.length ? [along(route)] : []), ...(p.arrival ? [this.standLead(p)] : []));
-    const speed = p.v, target = route.nodes.at(-1)!;
+    const speed = p.v, target = route.nodes.at(-1)!, was = p.rwy;
     if (!p.arrival && target.startsWith('H:')) p.rwy = this.endAt(target.slice(2));
     // still coming off the runway: the exit's own speed holds as far as its hold line
     const line = at.node.startsWith('H:') ? L : nodes.find((n) => n.id.startsWith('H:'))?.u, zones = p.phase === 'rollout' && line ? [{ from: 0, to: line - 14, speed: CONNECTORS[p.exit!]!.exits[p.rwy]!.speed }] : [];
@@ -395,6 +395,7 @@ export class World {
     p.v = speed;
     p.routed = true;
     p.holdPosition = false;
+    if (p.rwy !== was || crossingAhead(p)) p.takeoff = p.quick = false; // that was for another runway, or there is one to cross first
     this.stopWhereDue(p);
   }
 
@@ -459,10 +460,11 @@ export class World {
     const rear = tailLength(p);
     const old = p.drive!; this.atHold.set(p.id, old);
     const behind = old.spans.filter((b) => b.to > old.s - rear).map((b) => ({ id: b.id, from: b.from - old.s, to: b.to - old.s }));
-    const a: P2 = [p.x, p.z];
-    const { points, straight: u } = steerOn(p, [a, c.hold, ...entry, far]);
+    const way: P2[] = [[p.x, p.z]]; for (let s = old.s + 6; s < old.path.length - 4; s += 6) { const q = old.path.at(s); way.push([q.x, q.z]); } // one that is still rolling keeps to its line
+    const v = p.v; p.line = Math.max(0, old.stopAt - old.s);
+    const { points, straight: u } = steerOn(p, [...way, c.hold, ...entry, far]);
     const drive = makeDrive({ ...plain(points), spans: behind }, { radius: 26, zones: [{ from: u + 4, to: 1e9, speed: 400 }] });
-    setDrive(p, drive, this.blocks);
+    setDrive(p, drive, this.blocks); p.v = v;
     drive.clearTo = Infinity;
     p.lineupSpot = drive.path.sOf(u) + 18;
     drive.stopAt = p.lineupSpot;
@@ -476,7 +478,8 @@ export class World {
   private gone(p: Plane, d: Drive): number { const q = d.path.at(d.s); return Math.hypot(q.x - p.x, q.z - p.z); }
   /** False when it is already on its way: then it lines up and waits. */
   cancelTakeoff(p: Plane): boolean {
-    p.takeoff = false; p.hustle = false;
+    p.takeoff = p.quick = false; if (p.phase === 'taxiOut') return true;
+    p.hustle = false;
     const d = p.drive!, before = this.atHold.get(p.id);
     if (p.phase === 'entering' && !committed(p) && before && this.gone(p, before) < 2) { setDrive(p, before, this.blocks); this.enter(p, 'holding'); return true; }
     if (p.phase === 'entering') d.stopAt = Math.max(p.lineupSpot, d.s + (p.v * p.v) / 1.6);
@@ -484,7 +487,7 @@ export class World {
   }
   holdingAt(p: Plane): Connector | null {
     const id = p.drive?.nodes.at(-1)?.id;
-    return p.phase === 'holding' && id?.startsWith('H:') ? CONNECTORS[id.slice(2)]! : null;
+    return (p.phase === 'holding' || p.phase === 'taxiOut' && p.takeoff) && id?.startsWith('H:') ? CONNECTORS[id.slice(2)]! : null;
   }
 
   // ---- the runway
@@ -498,7 +501,8 @@ export class World {
   }
   /** The runway a plane is on its way across. */
   crossingLine(p: Plane): Line | null { return p.phase !== 'crossing' ? null : p.crossTo ? lineNamed(CONNECTORS[p.crossTo]!.line) : lineOf(p.rwy); }
-  occupants(except?: Plane, l: Line = except ? lineOf(except.rwy) : RUNWAY): Plane[] { return this.planes.filter((p) => p !== except && (this.onRunway(p, l) || p.phase === 'entering' && lineOf(p.rwy) === l || this.crossingLine(p) === l)); }
+  /** Everyone on the runway or on the way onto it. Not one that was cleared but waits at the line for somebody to go. */
+  occupants(except?: Plane, l: Line = except ? lineOf(except.rwy) : RUNWAY): Plane[] { return this.planes.filter((p) => p !== except && (this.onRunway(p, l) || p.phase === 'entering' && lineOf(p.rwy) === l && (committed(p) || !p.blockedBy || p.v > 0) || this.crossingLine(p) === l)); }
   /** Who is coming along another runway and will go over this plane's one in front of it. */
   acrossFrom(p: Plane): Plane | undefined { return this.planes.find((q) => q !== p && willCross(q, lineOf(p.rwy))); }
 
@@ -574,11 +578,13 @@ export class World {
         if (tick % 10 === 0) crossIdle(this, p);
         this.ground(p, tick);
         const d = p.drive!;
+        // cleared already: it goes on without a stop, from where it would begin to brake
+        if (p.takeoff && p.v > 0 && !p.blockedBy && !p.holdPosition && !crossingAhead(p) && d.stopAt - d.s < (p.v * p.v) / 1.5 + p.v + 2) { p.hustle = !!p.quick; this.startEntering(p); break; }
         if (p.v > 0 || d.stopAt - d.s > AT_LINE) break;
         if (crossingAhead(p)) this.waitFor(p, true, `${p.id}, holding short, ready to cross`, 45);
         else {
-          this.enter(p, 'holding'); p.hustle = false;
-          this.say(p, `${p.id}, holding short ${d.nodes.at(-1)!.id.slice(2)}, ready`);
+          this.enter(p, 'holding'); p.hustle = p.takeoff && !!p.quick;
+          if (!p.takeoff) this.say(p, `${p.id}, holding short ${d.nodes.at(-1)!.id.slice(2)}, ready`);
         }
         break;
       }

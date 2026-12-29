@@ -6,7 +6,7 @@ import type { Plane } from './plane.ts';
 
 /** Metres past the hold line after which a plane is on its way and the others wait for it. */
 const COMMITTED = 1.5;
-export const committed = (p: Plane): boolean => p.phase === 'entering' && p.drive!.s > COMMITTED;
+export const committed = (p: Plane): boolean => p.phase === 'entering' && p.drive!.s > (p.line ?? 0) + COMMITTED;
 
 /** Metres either side over which the turn onto the runway is evened out. */
 const EASE = 12;
