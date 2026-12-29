@@ -74,7 +74,7 @@ K = {  # exits off 28R go south and wait for 28L; .n and .s are the two sides of
  'Q.s': dict(line=Lr, hold=(579, 303), links=['B579'], cross='Q.n', exits={'28L': (turn(579, 1, L28, 76), 9)}),
  'F': dict(line=Lr, hold=(3597, 303), links=['F28'], cross='F.n', entries={'28L': [(3597, L28 + 40), (3585, L28 + 10), (3556, L28)]}),
  # on over the end of 28L to the start of 28R
- 'F.n': dict(line=Lr, hold=(3597, 154), links=['F115'], cross='F'), 'F.r': dict(line=R, hold=(3597, 76), links=['F115'], entries={'28R': [(3597, 40), (3585, 10), (3556, 0)]}),
+ 'F.n': dict(line=Lr, hold=(3597, 154), links=['F115'], cross='F', late=True), 'F.r': dict(line=R, hold=(3597, 76), links=['F115'], entries={'28R': [(3597, 40), (3585, 10), (3556, 0)]}, late=True),
  'M1': dict(line=ONE_L, hold=(1817, 1597), links=['B1597'], cross='A2', over=[(1893, 1597), (1938, 1597)], spare=['A2'], entries={'01L': [(1858, 1597), (1885, 1588), (X1L, 1560)]}),
  'M': dict(line=ONE_L, hold=(1817, 1521), links=['B1521'], entries={'01L': [(1858, 1520), (1885, 1508), (X1L, 1480)]}),
  'H': dict(line=ONE_L, hold=(1817, 1313), links=['B1313'], entries={'01L': [(1858, 1312), (1885, 1300), (X1L, 1272)]}),
@@ -189,7 +189,7 @@ out = {'source': 'FAA NASR 26 Nov 2026 (public domain); (c) OpenStreetMap contri
  'tastes': [{}, {'A': .55}, {'B': .6, 'A': 1.8}, {'M2': .5}, {'Y': 3}, {'H': .1, 'B': .7}, {'L': 4}, {'L': 4, 'H': .1, 'B': .7}],
  'closed': [dict(id=r, stop=r1(s['stop']), heading=round(s['heading'], 4)) for r, s in shut.items() if not any(hit(s, 36.5, stands[k], stands[k]['span'], 1) for k in kept)],
  'nodes': {k: r1(v) for k, v in N.items()}, 'edges': [dict(a=a, b=b, via=v, span=s, bends=[r1(q) for q in w]) for a, b, v, s, w in edges] + [dict(a=a, b=b, via=v, span=s, bends=[r1(q) for q in w], spare=True) for a, b, v, s, w in E_SPARE],
- 'connectors': {k: dict(line=v['line'], hold=v['hold'], links=v['links'], entries=v.get('entries', {}), exits={r: dict(path=[r1(q) for q in p], speed=s) for r, (p, s) in v.get('exits', {}).items()}, cross=v.get('cross'), **{n: [r1(q) for q in v[n]] for n in ('over',) if n in v}, **({'spare': v['spare']} if 'spare' in v else {}), **({'way': {l: [r1(q) for q in p] for l, p in v['way'].items()}} if 'way' in v else {}), **({'out': [round(c / math.hypot(*v['out']), 4) for c in v['out']]} if 'out' in v else {})) for k, v in K.items()},
+ 'connectors': {k: dict(line=v['line'], hold=v['hold'], links=v['links'], entries=v.get('entries', {}), exits={r: dict(path=[r1(q) for q in p], speed=s) for r, (p, s) in v.get('exits', {}).items()}, cross=v.get('cross'), **{n: [r1(q) for q in v[n]] for n in ('over',) if n in v}, **({'spare': v['spare']} if 'spare' in v else {}), **({'late': True} if 'late' in v else {}), **({'way': {l: [r1(q) for q in p] for l, p in v['way'].items()}} if 'way' in v else {}), **({'out': [round(c / math.hypot(*v['out']), 4) for c in v['out']]} if 'out' in v else {})) for k, v in K.items()},
  'stands': {r: dict(stop=r1(s['stop']), heading=round(s['heading'], 4), span=s['span'], area=s['area'], node=name_of[r]) for r, s in sorted(stands.items())}}
 json.dump(out, open(os.path.join(ROOT, 'network.json'), 'w'), indent=0); print(len(N), 'nodes', len(edges), 'edges', len(stands), 'stands', {a: sum(r[0] == a for r in stands) for a in LANES}, {w: sum(s['span'] == w for s in stands.values()) for w in (36.5, 38, 42, 52, 61, 66)})
 if len(sys.argv) > 1 and sys.argv[1] != '-':

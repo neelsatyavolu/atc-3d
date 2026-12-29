@@ -23,6 +23,8 @@ export interface Connector {
   out?: P2;
   /** Of its links and its crossing, those that are spare. */
   spare?: readonly string[];
+  /** Drawn after shifts had been saved: its ways are numbered after all others, so that those keep the numbers a saved shift knows them by. */
+  late?: boolean;
   side: 1 | -1; // of its runway: 1 where v points
   line: string;
 }
@@ -95,6 +97,7 @@ const measure = (points: readonly P2[]) => points.slice(1).reduce((s, p, i) => s
 const make = (list: Omit<Edge, 'index' | 'length'>[]): Edge[] =>
   list.map((e, index) => ({ ...e, index, length: measure(e.points) }));
 
+const isLate = (e: { a: string; b: string }): boolean => [e.a, e.b].some((n) => n.startsWith('H:') && !!CONNECTORS[n.slice(2)]!.late);
 export const EDGES: readonly Edge[] = make([
   ...data.edges.map((e) => ({ a: e.a, b: e.b, via: e.via, span: e.span, spare: e.spare, points: [data.nodes[e.a]!, ...e.bends, data.nodes[e.b]!] })),
   ...Object.values(CONNECTORS).flatMap((c) => c.links.map((l) =>
@@ -102,7 +105,7 @@ export const EDGES: readonly Edge[] = make([
   // crossings from hold line to hold line; each pair once
   ...Object.values(CONNECTORS).filter((c) => c.cross && c.side === 1).map((c) =>
     ({ a: `H:${c.id}`, b: `H:${c.cross}`, via: `cross ${c.id}`, span: 80, spare: c.spare?.includes(c.cross!), points: [c.hold, ...(c.over ?? [...(CONNECTORS[c.cross!]!.over ?? [])].reverse()), CONNECTORS[c.cross!]!.hold] })),
-]);
+].sort((e, f) => Number(isLate(e)) - Number(isLate(f))));
 /** Unit vector from the runway out along a connector's taxiway: its hold line is painted square to this. */
 export const outward = (c: Connector): P2 => { if (c.out) return c.out; const { u } = lineNamed(c.line); return [-u[1] * c.side + 0, u[0] * c.side]; };
 export const isCrossing = (e: Edge): boolean => e.via.startsWith('cross');

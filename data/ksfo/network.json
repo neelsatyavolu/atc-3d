@@ -5153,7 +5153,8 @@
 ],
 "entries": {},
 "exits": {},
-"cross": "F"
+"cross": "F",
+"late": true
 },
 "F.r": {
 "line": "10L/28R",
@@ -5181,7 +5182,8 @@
 ]
 },
 "exits": {},
-"cross": null
+"cross": null,
+"late": true
 }
 },
 "stands": {

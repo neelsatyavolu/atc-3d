@@ -79,3 +79,9 @@ it('sends nobody over 28L before there is room at 28R', () => {
   }
   expect(held).toBe(0);
 }, 60000);
+
+it('goes on with a shift saved before 28R had its own way on', async () => {
+  const { earlierMark, mapMark, restore, snapshot } = await import('../src/sim/snapshot.ts'), w = new m.World({ ...m.openShift(m.OPEN), start: 9 * H }, 4), a = new m.Autopilot(w); while (w.time < 300) { w.step(); a.step(); }
+  expect(earlierMark()).toBe('2:868621551'); expect(mapMark()).not.toBe(earlierMark()); // the map as it was then, number for number
+  expect(restore({ ...structuredClone(snapshot(w)), map: earlierMark() })!.planes.length).toBe(w.planes.length);
+}, 30000);

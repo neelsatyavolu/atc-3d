@@ -29,8 +29,15 @@ type Node = { k: 'fixed'; id: string } | { k: 'raw'; v: number[] | Float32Array 
 export interface Snapshot { version: number; airport: string; map: string; nodes: Node[] }
 
 /** Tells one drawing of the airport and its timetable from another: planes on ways that have moved cannot go on. */
-export const mapMark = (): string => {
-  let n = 7; const s = JSON.stringify([NODES, EDGES.map((e) => [e.a, e.b, e.points, e.span]), CONNECTORS, STANDS, FLIGHTS.length, FLIGHTS.map((f) => f.id + f.gate)]);
+export const mapMark = (): string => markOf(NODES, EDGES, CONNECTORS);
+/** The mark of the airport before its latest connectors were drawn. All it had is still there under the same names and numbers, so its shifts can go on. */
+export function earlierMark(): string {
+  const late = Object.keys(CONNECTORS).filter((k) => CONNECTORS[k]!.late), only = new Set(late.flatMap((k) => [`H:${k}`, ...CONNECTORS[k]!.links])), without = <T>(o: Readonly<Record<string, T>>, gone: (k: string) => boolean) => Object.fromEntries(Object.entries(o).filter(([k]) => !gone(k)));
+  const ways = Object.fromEntries(Object.entries(without(CONNECTORS, (k) => late.includes(k))).map(([k, c]) => [k, c.cross && late.includes(c.cross) ? { ...c, cross: null } : c]));
+  return markOf(without(NODES, (k) => only.has(k)), EDGES.filter((e) => !only.has(e.a) && !only.has(e.b)), ways);
+}
+const markOf = (nodes: typeof NODES, edges: typeof EDGES, connectors: typeof CONNECTORS): string => {
+  let n = 7; const s = JSON.stringify([nodes, edges.map((e) => [e.a, e.b, e.points, e.span]), connectors, STANDS, FLIGHTS.length, FLIGHTS.map((f) => f.id + f.gate)]);
   for (let i = 0; i < s.length; i++) n = (Math.imul(n, 31) + s.charCodeAt(i)) | 0; return `${VERSION}:${n}`;
 };
 
@@ -56,7 +63,7 @@ export function snapshot(world: World): Snapshot {
 
 /** The world it was, or null when the airport has changed since. */
 export function restore(s: Snapshot): World | null {
-  if (s.version !== VERSION || s.airport !== CODE || s.map !== mapMark()) return null;
+  if (s.version !== VERSION || s.airport !== CODE || s.map !== mapMark() && s.map !== earlierMark()) return null;
   const scenario = (id: Value): Scenario => { const n = s.nodes[(id as Ref).r] as { v: Record<string, Value> }; return Object.fromEntries(Object.entries(n.v).map(([k, v]) => [k, get(v)])) as unknown as Scenario; };
   const made: (object | undefined)[] = [];
   const get = (v: Value): unknown => (v !== null && typeof v === 'object' ? made[v.r] ?? build(v.r) : v);
