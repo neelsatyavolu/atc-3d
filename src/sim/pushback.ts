@@ -16,7 +16,7 @@ export interface PushPlan extends Lane { route: Route; cost: number }
 const known = new WeakMap<Plane, { on: string; plans: PushPlan[] }>();
 /** Every push that leaves the plane pointing along a route to the runway, the cheapest first. */
 export function pushPlans(world: World, p: Plane): PushPlan[] {
-  const on = `${world.flowName} ${world.headwind} ${p.stand} ${p.mass}`, old = known.get(p); if (old?.on === on) return old.plans;
+  const on = `${world.flowName} ${world.flow.depart.map((e) => world.headwindOn(e)).join()} ${p.stand} ${p.mass}`, old = known.get(p); if (old?.on === on) return old.plans;
   const plans = lanes(p, world.standLead(p).points).flatMap((lane) => {
     const route = world.departureChoices(p, lane.node, lane.heading)[0]?.route; return route ? [{ ...lane, route, cost: route.length + lane.turn * 60 }] : [];
   }).sort((a, b) => a.cost - b.cost);

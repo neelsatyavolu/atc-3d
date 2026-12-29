@@ -16,7 +16,7 @@ N = {
  'E6A': (1321, 612), 'E6B': (1364, 640), 'E7A': (1023, 575), 'E7B': (1077, 599),
  'M3n': (1351, 1262), 'M3s': (1351, 1625), 'M5n': (1291, 1262), 'M5s': (1292, 1594), 'M1322': (1323, 1624), 'M1655': (1655, 1629), 'M1217': (1217, 1686), 'M1350': (1360, 1714), 'M1680': (1680, 1714), 'M2w': (981, 1388), 'M2s': (1030, 1645),
  'x8': (888, 767), 'x5A': (1512, 753), 'x4': (1496, 1037), 'x6A': (1321, 655), 'x6B': (1324, 667), 'x5B': (1468, 845), 'x7A': (1023, 610), 'x7B': (1077, 655), 'x3': (1351, 1218), 'x5': (1291, 1218), 'xG': (765, 1132), 'x2': (981, 1330),
- 'A1w': (1999, 1760), 'mT': (1318, 117), 'mD': (1148, 118), 'mK': (909, 118), 'mQ': (668, 117), 'mE': (1639, 118), 'mF': (2007, 383), 'La': (1950, 1833), 'L1600': (2273, 1600), 'L381': (2272, 381), 'P381': (2600, 381), 'F2': (3437, 426), 'F28': (3597, 366),
+ 'A1w': (1999, 1760), 'mT': (1318, 117), 'mD': (1148, 118), 'mK': (909, 118), 'mQ': (668, 117), 'mE': (1639, 118), 'mF': (2007, 383), 'La': (1950, 1833), 'L1600': (2273, 1600), 'L381': (2272, 381), 'P381': (2600, 381), 'F2': (3437, 426), 'F28': (3597, 366), 'F115': (3597, 115),
  # where the ways that crews are not sent by themselves leave the others
  'A1150': (1698, 1150), 'A1280': (1698, 1279), 'A1360': (1698, 1360), 'A1545': (1680, 1545), 'Y1110': (1633, 1112), 'Y1240': (1633, 1239), 'Y1270': (1633, 1270), 'Y1452': (1626, 1452), 'M1395': (1395, 1714), 'B1690': (1771, 1690), 'A579': (574, 484), 'G872': (430, 872), 'L820': (2273, 800), 'L1680': (2273, 1673), 'mG': (2007, 926), 'A2e': (1999, 1646),
  # north of 28R: C, the lane by the great hangar to the freight ramp, and the one into the business ramp
@@ -72,7 +72,9 @@ K = {  # exits off 28R go south and wait for 28L; .n and .s are the two sides of
  'D.s': dict(line=Lr, hold=(1148, 303), links=['B1148'], cross='D.n', exits={'28L': (turn(1148, 1, L28, 76), 9)}),
  'K.s': dict(line=Lr, hold=(909, 303), links=['B909'], cross='K.n', exits={'28L': (turn(909, 1, L28, 76), 9)}),
  'Q.s': dict(line=Lr, hold=(579, 303), links=['B579'], cross='Q.n', exits={'28L': (turn(579, 1, L28, 76), 9)}),
- 'F': dict(line=Lr, hold=(3597, 303), links=['F28'], entries={'28L': [(3597, L28 + 40), (3585, L28 + 10), (3556, L28)]}),
+ 'F': dict(line=Lr, hold=(3597, 303), links=['F28'], cross='F.n', entries={'28L': [(3597, L28 + 40), (3585, L28 + 10), (3556, L28)]}),
+ # on over the end of 28L to the start of 28R
+ 'F.n': dict(line=Lr, hold=(3597, 154), links=['F115'], cross='F'), 'F.r': dict(line=R, hold=(3597, 76), links=['F115'], entries={'28R': [(3597, 40), (3585, 10), (3556, 0)]}),
  'M1': dict(line=ONE_L, hold=(1817, 1597), links=['B1597'], cross='A2', over=[(1893, 1597), (1938, 1597)], spare=['A2'], entries={'01L': [(1858, 1597), (1885, 1588), (X1L, 1560)]}),
  'M': dict(line=ONE_L, hold=(1817, 1521), links=['B1521'], entries={'01L': [(1858, 1520), (1885, 1508), (X1L, 1480)]}),
  'H': dict(line=ONE_L, hold=(1817, 1313), links=['B1313'], entries={'01L': [(1858, 1312), (1885, 1300), (X1L, 1272)]}),
@@ -171,6 +173,10 @@ for ei, e in enumerate(E):
 # freight noses in from the lane by the hangar, business jets from the lane off C
 for ref, stop, h, span, area in (('X1', (1655, -470), 0, 52, 'cargo'), ('X2', (1655, -545), 0, 52, 'cargo'), ('S1', (838, -250), 0, 24, 'ga'), ('S2', (838, -285), 0, 24, 'ga'), ('S3', (838, -320), 0, 24, 'ga')):
     stands[ref] = dict(stop=stop, heading=h, span=span, area=area); name_of[ref] = 'n' + ref
+# a strong wind across the 1s, or behind them, puts everybody on the 28s; in low cloud one lands and the other departs
+at_f = [dict(at='F', end='28L', crossing=True), dict(at='F', end='28L', crossing=True, big=True)]
+WINDY = {'28s': dict(arrive=['28R', '28L'], depart=['28R', '28L'], leave={'28L': [-.5, -.2], '28R': [.2, .5]}, spots=[dict(at='F.r', end='28R', crossing=True), *at_f]),
+ '28s low': dict(arrive=['28R'], depart=['28L'], leave={'28L': [-.5, -.2]}, spots=at_f)}
 r1 = lambda p: [round(v, 1) for v in p]; FT = .3048
 out = {'source': 'FAA NASR 26 Nov 2026 (public domain); (c) OpenStreetMap contributors, ODbL', 'bearing': round(F.bearing, 2),
  'runways': [
@@ -178,7 +184,7 @@ out = {'source': 'FAA NASR 26 Nov 2026 (public domain); (c) OpenStreetMap contri
   dict(id=Lr, low='10R', high='28L', origin=[149, L28], u=[1, 0], length=3464.6, width=61, thresholds={'28L': 3373.3, '10R': 0}, glide={'28L': 2.85, '10R': 3.0}),
   dict(id=ONE_L, low='01L', high='19R', origin=[X1L, 1613.7], u=[0, -1], length=2329.6, width=61, thresholds={'01L': 640*FT, '19R': 2329.6}, glide={'01L': 3.0, '19R': 3.15}),
   dict(id=ONE_R, low='01R', high='19L', origin=[X1R, 1689.8], u=[0, -1], length=2634, width=61, thresholds={'01R': 560*FT, '19L': 2634}, glide={'01R': 3.0, '19L': 3.0})],
- 'flows': (lambda west: {'west': west, 'fog': {**west, 'arrive': ['28R']}})(dict(arrive=['28R', '28L'], depart=['01R', '01L', '28L'], leave={'01L': [-.9, -.6, -.35], '01R': [0, .35, .8], '28L': [-.5, -.2]},
+ 'flows': (lambda west: {'west': west, 'fog': {**west, 'arrive': ['28R']}, **WINDY})(dict(arrive=['28R', '28L'], depart=['01R', '01L', '28L'], leave={'01L': [-.9, -.6, -.35], '01R': [0, .35, .8], '28L': [-.5, -.2]},
    spots=[dict(at='A1', end='01R'), dict(at='L2', end='01R', spare=True), dict(at='M1', end='01L'), dict(at='M', end='01L'), dict(at='H', end='01L'), dict(at='F', end='28L', crossing=True, big=True)])),
  'tastes': [{}, {'A': .55}, {'B': .6, 'A': 1.8}, {'M2': .5}, {'Y': 3}, {'H': .1, 'B': .7}, {'L': 4}, {'L': 4, 'H': .1, 'B': .7}],
  'closed': [dict(id=r, stop=r1(s['stop']), heading=round(s['heading'], 4)) for r, s in shut.items() if not any(hit(s, 36.5, stands[k], stands[k]['span'], 1) for k in kept)],

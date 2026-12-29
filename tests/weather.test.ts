@@ -5,10 +5,13 @@ import { FLOWS } from '../src/sim/network.ts';
 import { OPEN, openShift, scenarioOf } from '../src/sim/scenario.ts';
 import { restore, snapshot } from '../src/sim/snapshot.ts';
 import { dayOf, flowAt, kindOf, outlook, skyAt } from '../src/sim/weather.ts';
+import { against, bearing } from '../src/sim/wind.ts';
 import { STEP, World } from '../src/sim/world.ts';
 import { sensible } from '../src/store.ts';
 
 const H = 3600, seedFor = (id: string): number => { for (let s = 1; s < 60; s++) if (dayOf(s, 8 * H).id === id) return s; throw new Error(id); };
+/** When the front turns the runway. */
+const turn = (seed: number): number => { let t = 6 * H; while (flowAt(seed, t) === '27') t += 60; return t; };
 const run = (w: World, seconds: number, each: () => void = () => {}): void => { const a = new Autopilot(w); for (let i = 0; i < seconds / STEP; i++) { w.step(); a.step(); each(); } };
 
 describe('weather', () => {
@@ -24,14 +27,14 @@ describe('weather', () => {
     const s = scenarioOf('bay-breeze'), w = new World(s, 1), was = JSON.stringify(w.sky); run(w, 300);
     expect(JSON.stringify(w.sky)).toBe(was); expect(w.wet).toBe(0); expect(w.headwind).toBeCloseTo(s.wind * 0.514444); expect(outlook(w)).toBeNull();
   });
-  it('says what comes next', () => { const w = new World({ ...openShift(OPEN), start: 8.5 * H }, seedFor('front')); expect(outlook(w)).toMatch(/^Runway 09 from about 09:4/); });
+  it('says what comes next', () => { const w = new World({ ...openShift(OPEN), start: 8.2 * H }, seedFor('front')); expect(outlook(w)).toMatch(/^Runway 09 from about (08:5|09:)/); });
   it('wets the runway, so that planes need longer to stop, and dries it again', () => {
     const w = new World({ ...openShift({ ...OPEN, sky: 'clear' }), parked: 0 }, 1), p = w.newPlane('SWA1', 'SWA', 'b738', true, '112', 0); w.addArrival(p, WAYS['27']![0]!);
     const dry = w.exits(p).map((e) => e.id); w.wet = 1; const wet = w.exits(p).map((e) => e.id);
     expect(wet.length).toBeLessThan(dry.length); expect(dry).toEqual(expect.arrayContaining(wet));
   });
   it('brings rain and a turn of the runway with a front, tells of both ahead, and carries on', () => {
-    const w = new World({ ...openShift(OPEN), start: 9.4 * H, lives: Infinity }, seedFor('front')); expect(w.flowName).toBe('27'); let most = 0; run(w, 40 * 60, () => { most = Math.max(most, w.wet); });
+    const w = new World({ ...openShift(OPEN), start: turn(seedFor('front')) - 900, lives: Infinity }, seedFor('front')); expect(w.flowName).toBe('27'); let most = 0; run(w, 40 * 60, () => { most = Math.max(most, w.wet); });
     expect(w.flowName).toBe('09'); expect(most).toBeGreaterThan(0.3); expect(kindOf(w.sky)).toMatch(/rain/); expect(w.over).toBeNull();
     const said = w.events.filter((e) => e.kind === 'sky' || e.kind === 'switch').map((e) => e.text).join('; '); expect(said).toContain('The wind is turning'); expect(said).toContain('Runway 09 is open');
     const landed = w.stats.landed; run(w, 15 * 60); expect(w.stats.landed).toBeGreaterThan(landed);
@@ -39,6 +42,17 @@ describe('weather', () => {
   it('is carried over by a saved shift', () => {
     const w = new World({ ...openShift(OPEN), start: 11 * H }, seedFor('front')); run(w, 200); const r = restore(structuredClone(snapshot(w)))!;
     expect(r.sky).toEqual(w.sky); expect(r.wet).toBeCloseTo(w.wet); expect(r.skySeed).toBe(w.skySeed); run(r, 60); expect(kindOf(r.sky)).toMatch(/rain/);
+  });
+  it('brings the same kind of day at another hour and strength', () => {
+    const fronts = Array.from({ length: 60 }, (_, s) => s + 1).filter((s) => dayOf(s, 8 * H).id === 'front');
+    expect(new Set(fronts.map(turn)).size).toBeGreaterThan(3); expect(new Set(fronts.map((s) => Math.round(skyAt(s, 12 * H).wind))).size).toBeGreaterThan(2);
+  });
+  it('works into the wind, all day and in every kind of weather', () => {
+    for (let seed = 1; seed < 12; seed++) for (let t = 0; t < 86400; t += 600) expect(against(skyAt(seed, t), flowAt(seed, t)), `${seed} at ${t / H}`).toBeGreaterThan(-11);
+  });
+  it('gives a shift saved before the wind had a direction one', () => {
+    const w = new World({ ...openShift({ ...OPEN, sky: 'clear' }), parked: 0 }, 1), old = structuredClone(snapshot(w)); for (const n of old.nodes) if (n.k === 'object') delete n.v.from;
+    expect(restore(old)!.sky.from).toBeCloseTo(bearing('27'));
   });
   it('is offered once to those who had a clear sky picked, and then left to them', () => {
     const open = { traffic: 'steady', sky: 'clear', hour: 'night' }; expect(sensible({ open }).open).toEqual({ ...open, sky: 'changing' }); expect(sensible({ open, met: true }).open).toEqual(open); expect(sensible({ open: { ...open, sky: 'fog' } }).open.sky).toBe('fog');
