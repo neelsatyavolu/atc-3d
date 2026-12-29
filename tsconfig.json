@@ -5,5 +5,5 @@
     "resolveJsonModule": true, "allowImportingTsExtensions": true, "noEmit": true, "skipLibCheck": true,
     "erasableSyntaxOnly": true, "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", "tools/*.ts"]
+  "include": ["src", "worker", "tests", "tools/*.ts"]
 }

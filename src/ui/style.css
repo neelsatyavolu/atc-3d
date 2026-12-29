@@ -193,6 +193,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .replaying #hud, .replaying #labels { display: none; }
 .replay { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; background: var(--desk); pointer-events: auto; } .replay .clock { padding-right: 10px; font-size: 20px; } .replay .grow { flex: 1; }
 .results .tip { margin: 6px 0 14px; font-size: 14px; }
+.settings input[type=email], .settings input[type=text] { flex: 1; min-width: 0; height: 44px; padding: 0 10px; font: inherit; font-size: 16px; color: var(--ink); background: var(--glass); border: 1px solid var(--edge); border-radius: 4px; } .settings input::placeholder { color: var(--ink-soft); }
+.settings input.code { font-family: var(--code); letter-spacing: .12em; } .account form { display: grid; gap: 10px; } .account .cmd, .which .cmd { justify-content: center; } .account .cmd:disabled { opacity: .55; } .account .row { display: flex; gap: 8px; } .account .row[hidden] { display: none; } .account [role=status]:empty, .which [role=status]:empty { display: none; }
+.which .cmd { display: grid; grid-template-columns: 1fr auto; height: auto; min-height: 44px; padding: 8px 12px; gap: 2px 12px; text-align: left; } .which small { grid-column: 1 / -1; font: 400 14px var(--words); color: var(--ink-soft); }
 .settings .fine.fine { margin: 0; padding: 0; background: none; } .fine .link { text-decoration: underline; min-height: 24px; }
 
 @media (max-width: 1240px) {

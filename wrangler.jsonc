@@ -1,9 +1,14 @@
 {
-  // The Vite build as static files. `npm run deploy` builds and publishes it.
+  // The Vite build as static files, and a small server for accounts under /api. `npm run deploy` builds and publishes both.
   "name": "one-runway",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "atc3d.app", "custom_domain": true }],
-  "assets": { "directory": "./dist", "not_found_handling": "none" }
+  "assets": { "directory": "./dist", "not_found_handling": "none", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "atc3d", "database_id": "3884d239-852d-44d3-8901-385a5856c13d", "migrations_dir": "worker/migrations" }],
+  "send_email": [{ "name": "EMAIL" }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "3301", "simple": { "limit": 10, "period": 60 } }],
+  "observability": { "enabled": true }
 }

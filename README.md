@@ -36,14 +36,19 @@ Not affiliated with, or endorsed by, any airline, airport or the FAA. Not for na
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # static site in dist/
-npm run deploy   # build and publish to atc3d.app (Cloudflare)
+npx wrangler d1 migrations apply atc3d --local && npx wrangler dev   # the built site with accounts, on this computer; emails go to a file
+npm run deploy   # build, bring the database up to date and publish to atc3d.app (Cloudflare)
 npm test
 npm run soak     # simulated shifts with a plain controller, looking for lock-ups
 ```
 
-Node 22 or later. There is no server: `dist/` works from any static host. Add `?flat` for the plain map, `?quality=low` for slow machines.
+Node 22 or later. The game needs no server: `dist/` works from any static host, only without accounts (`worker/`). Add `?flat` for the plain map, `?quality=low` for slow machines.
 
 On Auto, a computer with small graphics, four processor cores or fewer, or 4 GB of memory opens a lighter airport: smaller ground pictures, fewer triangles far away, no shadows, and what never moves is drawn once and kept while the camera stands still (`src/render/keptScene.ts`). A computer that struggles with the full one gets the lighter one next time. `tools/kept.mjs` checks that the kept picture matches a full drawing.
+
+## Accounts
+
+Nobody needs one. Best scores, movements and open shifts are kept in the browser and played from there. Signing in on the title screen, with a six-digit code sent by email, also keeps them in an account: `worker/` (a Cloudflare Worker, its D1 database and Email Sending), with `src/account.ts` on the browser's side. The first sign-in takes in whatever the browser already had. Best scores keep the higher one, movements add up over browsers, and where one airport has two shifts that were played apart, the player chooses. Settings and saved views stay with the browser. The account holds the email address and that progress, and can be deleted from the title screen.
 
 ## Where things are
 

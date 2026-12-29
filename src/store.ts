@@ -1,4 +1,4 @@
-// Settings, views and best scores, kept in this browser only.
+// Settings, views and best scores, kept in this browser. An account keeps the scores and the movements too: src/account.ts.
 import { type Orbit, isOrbit } from './render/rig.ts';
 import { CODE, type Code } from './sim/airport.ts';
 import { HELP, type Help, USUAL } from './sim/assistant.ts';
@@ -51,3 +51,12 @@ export function record(id: string, score: number): boolean {
   saved = { ...saved, best: { ...saved.best, [slot(id)]: Math.round(score) } }; write();
   return true;
 }
+/** Every best score, by the names they are kept under. */
+export const bests = (): Readonly<Record<string, number>> => saved.best;
+/** What the account knows on top of this browser. */
+export function gained(moves: number, best: unknown): void {
+  const both = { ...saved.best }; for (const [k, v] of Object.entries(scores(best))) both[k] = Math.max(v, both[k] ?? 0);
+  saved = { ...saved, moves, best: both }; write();
+}
+/** Signed out: the account has it all, and the next player here begins with their own. */
+export function cleared(): void { saved = { ...saved, moves: 0, best: {} }; write(); }
