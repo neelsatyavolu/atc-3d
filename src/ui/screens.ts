@@ -9,7 +9,9 @@ import { type Settings, best, help as helpNow, moves, settings } from '../store.
 import { HELP, type Help } from '../sim/assistant.ts';
 import { HELPS } from './helps.ts';
 import type { About } from '../saved.ts';
+import { email } from '../account.ts';
 import { h } from './dom.ts';
+import { accountRows, choiceRows } from './account.ts';
 import { career, grade, lamps, wanting } from './rank.ts';
 import { INK, code } from './ribbon.ts';
 
@@ -23,10 +25,12 @@ const credits = `Not affiliated with, or endorsed by, any airline, airport or th
 
 /** Another airport is another page: its ground and flights are loaded afresh. */
 function move(to: Code): void { if (to === CODE) return; try { localStorage.setItem(KEPT, to); } catch { /* the address says it as well */ } location.assign(`?airport=${to.slice(1)}`); }
-export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, saved: { about: About; go: () => void } | null, showCredits: () => void, slow = false): void {
+export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, saved: { about: About; go: () => void } | null, showCredits: () => void, again: () => void, slow = false): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
   const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), ...(saved ? [h('p.fine', {}, 'A new open shift takes the place of the one you saved.')] : []), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
   const fresh = !saved && !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min or more` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : '', s.id !== 'open-shift' && best(s.id) ? lamps(best(s.id), s.target) : null));
+  // offered near the top to those with something to lose, and out of the way otherwise
+  const mine = accountRows(again), early = !email() && moves() > 0;
   const order = (s: Scenario) => (s.id === 'first-light' ? 0 : s.id === 'open-shift' ? 1 : 2); // the endless one straight after the lesson
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'ATC3D'),
@@ -34,8 +38,11 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
       ...(slow ? [h('p.fine.slow', {}, 'Your browser is drawing without your graphics card, so you get the airport as a flat map. For 3D, turn on graphics (hardware) acceleration in the browser’s settings and restart it.')] : []),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
     h('div.shifts', {}, h('div.places', { role: 'group', 'aria-label': 'Airport' }, ...AIRPORTS.map((a) => h('button', { type: 'button', 'aria-pressed': String(a.code === CODE), onclick: () => move(a.code) }, h('b', {}, a.city), h('span', {}, a.field)))), h('h2', {}, 'Choose a shift'), ...(moves() ? [h('p.fine.career', {}, career(moves()))] : []),
+      ...choiceRows(again),
       ...(saved ? [h('button.shift.begin', { type: 'button', onclick: saved.go }, h('b', {}, 'Continue'), h('span', {}, `Your open shift at ${clock(saved.about.clock)}, saved ${ago(saved.about.at)}`), h('span.best.code', {}, String(Math.round(saved.about.score))))] : []),
+      ...(early ? mine : []),
       ...[...SCENARIOS].sort((a, b) => order(a) - order(b)).flatMap((s) => (s.id === 'open-shift' ? [row(s), own] : [row(s)])),
+      ...(early ? [] : mine),
       h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
 }
 /** What an open shift is made of. The best score belongs to the traffic, so it changes with it. */

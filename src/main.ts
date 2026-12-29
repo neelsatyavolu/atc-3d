@@ -12,6 +12,7 @@ import { MapView } from './render/map2d.ts';
 import { SCENARIOS, type Scenario, scenarioOf } from './sim/scenario.ts';
 import * as store from './store.ts';
 import * as saved from './saved.ts';
+import * as account from './account.ts';
 import { choose, settling } from './ui/choose.ts';
 import { taxiwayAt } from './ui/point.ts';
 import { Hud } from './ui/hud.ts';
@@ -59,9 +60,19 @@ function begin(scenario: Scenario, demo = false, from?: World): void {
   if (scenario.id in LESSONS && (!query.has('test') || query.has('teach'))) coach = new Coach(game, view, () => { coach = null; });
 }
 /** Every so often, and whenever the player stops, the open shift is put away as it stands. */
-const SAVE_EVERY = 60_000;
-let savedAt = 0;
+const SAVE_EVERY = 60_000, SHARE_EVERY = 300_000;
+let savedAt = 0, sharedAt = 0;
 const save = (): Promise<boolean> => { savedAt = performance.now(); return game && !game.demo && !ended ? saved.keep(game.world) : Promise.resolve(false); };
+/** Scores and shifts to the account and from it, when there is one. The title is drawn again if that brought something. */
+async function share(): Promise<void> {
+  sharedAt = performance.now(); if (!account.email()) return;
+  const now = () => JSON.stringify([account.email(), store.moves(), store.bests(), saved.about()?.at, account.undecided().map((c) => [c.airport, c.there.rev])]), was = now();
+  try { await account.sync(() => (game && !game.demo && !ended && saved.keeps(game.world) ? CODE : null)); } catch (e) { console.warn('The account is not up to date', e); } // tried again at the next save
+  if (now() !== was && document.querySelector('.title')) menu();
+}
+/** The first one brings what was played elsewhere. Continue waits for it, though not for long. */
+let first: Promise<unknown> = Promise.resolve();
+const PATIENCE = 5000;
 /** Goes on with the saved shift: the very same moment, or the same hour and score when the airport has been redrawn since. */
 async function goOn(a: saved.About): Promise<void> {
   const w = await saved.wake(a);
@@ -71,7 +82,7 @@ async function goOn(a: saved.About): Promise<void> {
 /** Behind the title: gates just after sunset. */
 const TITLE_VIEW = CODE === 'katl' ? { x: 720, y: 5, z: 640, far: 330, yaw: -0.75, tilt: 0.24, fov: 42 } : { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov: 42 };
 function title(): void {
-  behind(); menu();
+  behind(); menu(); void share();
 }
 const evening = (): Scenario => ({ ...SCENARIOS[1]!, start: 18.4 * 3600, minutes: 1e6 });
 function behind(): void { begin(evening(), true); view.recall?.(TITLE_VIEW); }
@@ -79,7 +90,7 @@ function behind(): void { begin(evening(), true); view.recall?.(TITLE_VIEW); }
 let wanted: (() => void | Promise<void>) | null = null, progress: [number, string] = [0, 'Opening the tower'];
 function menu(): void {
   const soon = (go: () => void | Promise<void>) => { if (view) { void go(); return; } wanted = go; screens.clearScreen(); screens.loading(...progress); }, kept = saved.about();
-  screens.title(store.settings(), change, (s) => soon(() => begin(s)), kept && { about: kept, go: () => soon(() => goOn(kept)) }, () => screens.sheet('Credits and licences', CREDITS, () => (view ? title() : menu())), noCard);
+  screens.title(store.settings(), change, (s) => soon(() => begin(s)), kept && { about: kept, go: () => soon(async () => { await Promise.race([first, new Promise((yes) => setTimeout(yes, PATIENCE))]); await goOn(saved.about() ?? kept); }) }, () => screens.sheet('Credits and licences', CREDITS, () => (view ? title() : menu())), menu, noCard);
 }
 /** While a sheet is up, the keyboard stays out of the controls behind it. */
 function reach(on: boolean): void { for (const id of ['hud', 'labels']) { const e = document.getElementById(id); if (e) e.inert = !on; } }
@@ -89,13 +100,13 @@ function pause(): void {
   if (!game.paused) { screens.clearScreen(); return; }
   sound.hush();
   screens.paused(store.settings(), change, pause, () => begin(playing), Number.isFinite(game.world.scenario.minutes) ? title : () => { game.paused = false; game.world.over = 'done'; finish(); }, saved.keeps(game.world) ? () => { void save().then((ok) => { if (ok) title(); else screens.notKept(); }); } : null);
-  if (saved.keeps(game.world)) void save().then((ok) => { if (!ok) screens.notKept(); });
+  if (saved.keeps(game.world)) void save().then((ok) => { if (ok) void share(); else screens.notKept(); });
 }
 function finish(): void {
-  if (game.world.over === 'done' && game.world.scenario.id === 'open-shift') void saved.forget();
+  const gone = game.world.over === 'done' && game.world.scenario.id === 'open-shift' ? saved.forget() : Promise.resolve();
   ended = true; reach(false); document.body.classList.add('ended');
   best = !game.world.scenario.extended && store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
-  results(best);
+  results(best); void gone.then(share);
 }
 /** Plays on from where the shift ended. */
 function keepOn(): void { game.world.keepOn(); game.paused = false; ended = false; reach(true); document.body.classList.remove('ended'); screens.clearScreen(); }
@@ -163,7 +174,7 @@ function frame(now: number): void {
   else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
   heard += dt; if (heard > 0.025) { sound.update((replay ?? game).world, view.ear, heard, replay ? replay.paused || replay.done : game.paused || ended); heard = 0; } // some thirty times a second is often enough for ears
   if (game.world.over && !ended && !game.demo) finish();
-  if (now - savedAt > SAVE_EVERY && !game.paused) void save();
+  if (now - savedAt > SAVE_EVERY && !game.paused) void save().then((ok) => { if (ok && now - sharedAt > SHARE_EVERY) void share(); });
 }
 let noCard = false;
 /** The graphics card was taken away: the page begins again, and the shift goes on from the same moment. */
@@ -176,6 +187,7 @@ function startOver(): void {
 async function open(): Promise<void> {
   const asked = query.get('shift');
   const back = await saved.fromAside(), gentle = back && back.times > 1 ? 'low' : null; // lost twice running: ask less of it
+  if (!back) first = share();
   const q = gentle ?? query.get('quality') ?? store.settings().quality;
   noCard = !hasCard(); if (query.has('flat') || (q === 'auto' && noCard)) view = new MapView(stage);
   else {
